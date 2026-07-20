@@ -1,0 +1,9 @@
+地图名称：杨浦区尺度离线课程底图
+覆盖范围：31.204,121.452 至 31.286,121.605
+输出尺寸：4800 × 3000（16:10）
+数据来源：© OpenStreetMap contributors
+数据许可：Open Data Commons Open Database License（ODbL）1.0
+获取方式：一次性从 Overpass API 获取固定范围矢量数据后本地渲染。
+运行时：Qt 程序仅加载 :/assets/city_base_map.png，不发起网络请求。
+处理内容：降低饱和度和对比度；隐藏 POI；弱化小路；保留道路、水系、公园及少量名称。
+说明：交通线路、站点、换乘关系、时间和费用均为后续模拟数据。

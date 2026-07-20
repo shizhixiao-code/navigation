@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/assets">
+        <file alias="city_base_map.png">city_base_map.png</file>
+        <file alias="map_source.txt">map_source.txt</file>
+        <file alias="icons/transfer_gray.svg">icons/transfer_gray.svg</file>
+        <file alias="icons/transfer_blue.svg">icons/transfer_blue.svg</file>
+        <file alias="icons/metro_gray.svg">icons/metro_gray.svg</file>
+        <file alias="icons/metro_blue.svg">icons/metro_blue.svg</file>
+        <file alias="icons/bus_gray.svg">icons/bus_gray.svg</file>
+        <file alias="icons/bus_blue.svg">icons/bus_blue.svg</file>
+        <file alias="icons/walk_gray.svg">icons/walk_gray.svg</file>
+        <file alias="icons/walk_blue.svg">icons/walk_blue.svg</file>
+        <file alias="icons/search_gray.svg">icons/search_gray.svg</file>
+        <file alias="icons/search_blue.svg">icons/search_blue.svg</file>
+        <file alias="calibration_points_final.csv">../data/calibration_points_final.csv</file>
+    </qresource>
+</RCC>

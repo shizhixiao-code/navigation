@@ -1,0 +1,34 @@
+# Qt / CMake build outputs
+.build/
+build/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.obj
+*.pdb
+*.idb
+*.ilk
+
+# IDE and editor state
+.vs/
+.vscode/
+*.user
+*.autosave
+
+# Packaged runtime output (kept locally for direct use, not versioned)
+release/
+*.exe
+*.dll
+
+# Generated development artifacts
+tools/__pycache__/
+*.py[cod]
+release/calibration_points_export.csv
+data/calibration_points.csv
+*.log
