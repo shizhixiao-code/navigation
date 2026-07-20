@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/routetypes.h"
+#include "routepointtypes.h"
 
 #include <QMainWindow>
 
@@ -27,6 +28,8 @@ class Graph;
 class MapView;
 class TransitMapRenderer;
 class RouteCardWidget;
+class RoutePointListWidget;
+class RoutePointRowWidget;
 
 class MainWindow final : public QMainWindow
 {
@@ -44,6 +47,8 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    // Kept as compatibility state for the existing single-segment planner.
+    // The active UI now derives these values from m_routePoints' first/last item.
     enum class SelectionTarget
     {
         Start,
@@ -57,6 +62,22 @@ private:
     void updateEmptyResultState();
     void updateTransitLineVisibility();
     void populateStationSelectors();
+    RoutePointRole roleAt(int index) const;
+    void initializeRoutePoints();
+    void rebuildRoutePointList(bool focusActivePoint = false);
+    void synchronizeRoutePointOrderFromView();
+    void refreshRoutePointRoles();
+    void handleRoutePointOrderChanged();
+    void setActiveRoutePoint(const QString &uniqueId);
+    void setRoutePointStation(const QString &uniqueId, int stationId);
+    void clearRoutePointStation(const QString &uniqueId);
+    void addRoutePoint();
+    void removeRoutePoint(const QString &uniqueId);
+    void swapRouteEndpoints();
+    void synchronizeEndpointStateFromRoutePoints();
+    bool routePointsReadyToPlan() const;
+    int routePointIndexForUniqueId(const QString &uniqueId) const;
+    QVector<RoutePointStationOption> routePointStationOptions() const;
     bool setStartStation(int stationId);
     bool setEndStation(int stationId);
     void clearStartStation();
@@ -102,6 +123,9 @@ private:
     int m_startStationId = -1;
     int m_endStationId = -1;
     SelectionTarget m_selectionTarget = SelectionTarget::Start;
+    QVector<RoutePoint> m_routePoints;
+    int m_activeRoutePointIndex = -1;
+    QString m_activeRoutePointUniqueId;
     bool m_isSynchronizingSelection = false;
     bool m_isPlanning = false;
     RouteResult m_currentRouteResult;
@@ -119,14 +143,21 @@ private:
     QToolButton *m_busModeButton = nullptr;
     QToolButton *m_walkModeButton = nullptr;
     QLabel *m_transportModeHintLabel = nullptr;
+    // Legacy pointers remain null after the dynamic RoutePoint UI is created.
+    // They preserve compatibility with the established planner test surface.
     QComboBox *m_startComboBox = nullptr;
     QComboBox *m_endComboBox = nullptr;
     QLabel *m_startTagLabel = nullptr;
     QLabel *m_endTagLabel = nullptr;
-    QPushButton *m_swapButton = nullptr;
     QWidget *m_startMarker = nullptr;
     QWidget *m_endMarker = nullptr;
     QWidget *m_routeConnector = nullptr;
+    QPushButton *m_swapButton = nullptr;
+    QWidget *m_routePointArea = nullptr;
+    QFrame *m_routePointCard = nullptr;
+    RoutePointListWidget *m_routePointList = nullptr;
+    QToolButton *m_addRoutePointButton = nullptr;
+    QPushButton *m_swapRouteEndpointsButton = nullptr;
     QLabel *m_departureLabel = nullptr;
     QDateTimeEdit *m_departureTimeEdit = nullptr;
     QPushButton *m_planRouteButton = nullptr;

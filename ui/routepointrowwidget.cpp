@@ -1,0 +1,201 @@
+#include "routepointrowwidget.h"
+
+#include <QComboBox>
+#include <QCompleter>
+#include <QEvent>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QSignalBlocker>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace {
+QString placeholderForRole(const RoutePointRole role)
+{
+    switch (role) {
+    case RoutePointRole::Start:
+        return QStringLiteral("选择起点，或在地图上点击起点");
+    case RoutePointRole::Via:
+        return QStringLiteral("选择途经点，或在地图中点击站点");
+    case RoutePointRole::End:
+        return QStringLiteral("选择终点，或在地图上点击终点");
+    }
+    return QString();
+}
+}
+
+RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
+    : QWidget(parent)
+{
+    setObjectName(QStringLiteral("routePointRowWidget"));
+    setFixedHeight(52);
+
+    auto *outerLayout = new QVBoxLayout(this);
+    outerLayout->setContentsMargins(8, 0, 8, 0);
+    outerLayout->setSpacing(0);
+
+    auto *rowLayout = new QHBoxLayout;
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(8);
+
+    m_dragHandleButton = new QToolButton(this);
+    m_dragHandleButton->setObjectName(QStringLiteral("routePointDragHandle"));
+    m_dragHandleButton->setText(QStringLiteral("⠿"));
+    m_dragHandleButton->setToolTip(QStringLiteral("拖动调整地点顺序"));
+    m_dragHandleButton->setCursor(Qt::OpenHandCursor);
+    m_dragHandleButton->setFixedSize(26, 32);
+
+    m_roleBadgeLabel = new QLabel(this);
+    m_roleBadgeLabel->setObjectName(QStringLiteral("routePointRoleBadge"));
+    m_roleBadgeLabel->setFixedSize(26, 26);
+    m_roleBadgeLabel->setAlignment(Qt::AlignCenter);
+
+    m_stationInput = new QComboBox(this);
+    m_stationInput->setObjectName(QStringLiteral("routePointStationInput"));
+    m_stationInput->setEditable(true);
+    m_stationInput->setInsertPolicy(QComboBox::NoInsert);
+    m_stationInput->setMaxVisibleItems(8);
+    m_stationInput->lineEdit()->installEventFilter(this);
+
+    auto *completer = new QCompleter(m_stationInput->model(), m_stationInput);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    completer->setCompletionMode(QCompleter::PopupCompletion);
+    m_stationInput->setCompleter(completer);
+
+    m_searchButton = new QToolButton(this);
+    m_searchButton->setObjectName(QStringLiteral("routePointSearchButton"));
+    m_searchButton->setIcon(QIcon(QStringLiteral(":/assets/icons/search_blue.svg")));
+    m_searchButton->setIconSize(QSize(18, 18));
+    m_searchButton->setToolTip(QStringLiteral("搜索或展开站点列表"));
+    m_searchButton->setFixedSize(30, 30);
+
+    m_deleteButton = new QToolButton(this);
+    m_deleteButton->setObjectName(QStringLiteral("routePointDeleteButton"));
+    m_deleteButton->setText(QStringLiteral("−"));
+    m_deleteButton->setToolTip(QStringLiteral("删除此地点"));
+    m_deleteButton->setFixedSize(28, 28);
+
+    rowLayout->addWidget(m_dragHandleButton);
+    rowLayout->addWidget(m_roleBadgeLabel);
+    rowLayout->addWidget(m_stationInput, 1);
+    rowLayout->addWidget(m_searchButton);
+    rowLayout->addWidget(m_deleteButton);
+
+    m_separator = new QFrame(this);
+    m_separator->setObjectName(QStringLiteral("routePointSeparator"));
+    m_separator->setFrameShape(QFrame::HLine);
+    m_separator->setFixedHeight(1);
+
+    outerLayout->addLayout(rowLayout, 1);
+    outerLayout->addWidget(m_separator);
+
+    connect(m_stationInput, QOverload<int>::of(&QComboBox::activated), this, [this](const int index) {
+        const int stationId = m_stationInput->itemData(index, Qt::UserRole).toInt();
+        emit rowActivated(m_point.uniqueId);
+        emit stationSelected(m_point.uniqueId, stationId);
+    });
+    connect(m_stationInput->lineEdit(), &QLineEdit::editingFinished,
+            this, &RoutePointRowWidget::commitTypedStation);
+    connect(m_searchButton, &QToolButton::clicked, this, [this] {
+        emit rowActivated(m_point.uniqueId);
+        m_stationInput->showPopup();
+    });
+    connect(m_deleteButton, &QToolButton::clicked, this, [this] {
+        emit deleteRequested(m_point.uniqueId);
+    });
+    connect(m_dragHandleButton, &QToolButton::pressed, this, [this] {
+        emit rowActivated(m_point.uniqueId);
+    });
+}
+
+void RoutePointRowWidget::setStationOptions(const QVector<RoutePointStationOption> &options)
+{
+    const QSignalBlocker blocker(m_stationInput);
+    m_stationInput->clear();
+    for (const RoutePointStationOption &option : options) {
+        m_stationInput->addItem(option.displayText, option.stationId);
+    }
+}
+
+void RoutePointRowWidget::setRoutePoint(const RoutePoint &point, const RoutePointRole role,
+                                        const bool canDelete, const bool showSeparator)
+{
+    m_point = point;
+    m_role = role;
+    applyRoleAppearance(role);
+    m_separator->setVisible(showSeparator);
+    m_deleteButton->setEnabled(canDelete);
+    m_deleteButton->setVisible(canDelete);
+
+    const QSignalBlocker blocker(m_stationInput);
+    const int index = m_stationInput->findData(point.stationId, Qt::UserRole);
+    m_stationInput->setCurrentIndex(index);
+    if (index < 0) {
+        m_stationInput->lineEdit()->clear();
+        m_stationInput->lineEdit()->setPlaceholderText(placeholderForRole(role));
+        m_stationInput->lineEdit()->setCursorPosition(0);
+    }
+}
+
+void RoutePointRowWidget::focusStationInput()
+{
+    m_stationInput->setFocus(Qt::OtherFocusReason);
+    if (m_point.stationId < 0) m_stationInput->lineEdit()->setCursorPosition(0);
+}
+
+QString RoutePointRowWidget::uniqueId() const
+{
+    return m_point.uniqueId;
+}
+
+bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_stationInput->lineEdit()
+        && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress)) {
+        emit rowActivated(m_point.uniqueId);
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void RoutePointRowWidget::applyRoleAppearance(const RoutePointRole role)
+{
+    QString text;
+    QString style;
+    switch (role) {
+    case RoutePointRole::Start:
+        text = QStringLiteral("起");
+        style = QStringLiteral("background:#E8F0FE;color:#1A73E8;border-radius:7px;font-size:13px;font-weight:600;");
+        m_stationInput->setObjectName(QStringLiteral("startComboBox"));
+        break;
+    case RoutePointRole::Via:
+        text = QStringLiteral("经");
+        style = QStringLiteral("background:#F3E8FF;color:#7E57C2;border-radius:7px;font-size:13px;font-weight:600;");
+        m_stationInput->setObjectName(QStringLiteral("viaComboBox"));
+        break;
+    case RoutePointRole::End:
+        text = QStringLiteral("终");
+        style = QStringLiteral("background:#FDECEA;color:#D93025;border-radius:7px;font-size:13px;font-weight:600;");
+        m_stationInput->setObjectName(QStringLiteral("endComboBox"));
+        break;
+    }
+    m_roleBadgeLabel->setText(text);
+    m_roleBadgeLabel->setStyleSheet(style);
+    m_stationInput->lineEdit()->setPlaceholderText(placeholderForRole(role));
+}
+
+void RoutePointRowWidget::commitTypedStation()
+{
+    const QString text = m_stationInput->currentText().trimmed();
+    if (text.isEmpty()) return;
+    const int index = m_stationInput->findText(text, Qt::MatchExactly);
+    if (index >= 0) {
+        emit rowActivated(m_point.uniqueId);
+        emit stationSelected(m_point.uniqueId,
+                             m_stationInput->itemData(index, Qt::UserRole).toInt());
+        return;
+    }
+    emit invalidStationText(m_point.uniqueId, text);
+}

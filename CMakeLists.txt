@@ -34,6 +34,11 @@ set(PROJECT_SOURCES
     ui/mainwindow.ui
     ui/routecardwidget.h
     ui/routecardwidget.cpp
+    ui/routepointtypes.h
+    ui/routepointlistwidget.h
+    ui/routepointlistwidget.cpp
+    ui/routepointrowwidget.h
+    ui/routepointrowwidget.cpp
     ui/mapview.h
     ui/mapview.cpp
     ui/transitmaprenderer.h
@@ -122,6 +127,11 @@ if(BUILD_NETWORKDATA_TEST)
         ui/mainwindow.ui
         ui/routecardwidget.h
         ui/routecardwidget.cpp
+        ui/routepointtypes.h
+        ui/routepointlistwidget.h
+        ui/routepointlistwidget.cpp
+        ui/routepointrowwidget.h
+        ui/routepointrowwidget.cpp
         ui/mapview.h
         ui/mapview.cpp
         ui/transitmaprenderer.h
@@ -161,6 +171,11 @@ if(BUILD_NETWORKDATA_TEST)
         ui/mainwindow.ui
         ui/routecardwidget.h
         ui/routecardwidget.cpp
+        ui/routepointtypes.h
+        ui/routepointlistwidget.h
+        ui/routepointlistwidget.cpp
+        ui/routepointrowwidget.h
+        ui/routepointrowwidget.cpp
         ui/mapview.h
         ui/mapview.cpp
         ui/transitmaprenderer.h

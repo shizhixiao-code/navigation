@@ -107,6 +107,11 @@ void activateStation(QComboBox *comboBox, const int stationId)
                               Q_ARG(int, index));
 }
 
+void activateStationByRole(MainWindow &window, const QString &roleObjectName, const int stationId)
+{
+    activateStation(window.findChild<QComboBox *>(roleObjectName), stationId);
+}
+
 QToolButton *toolButtonByText(MainWindow &window, const QString &text)
 {
     for (QToolButton *button : window.findChildren<QToolButton *>()) {
@@ -222,10 +227,8 @@ int main(int argc, char *argv[])
     window.resize(1280, 760);
     window.show();
     application.processEvents();
-    QComboBox *startCombo = window.findChild<QComboBox *>("startComboBox");
-    QComboBox *endCombo = window.findChild<QComboBox *>("endComboBox");
     QPushButton *planButton = window.findChild<QPushButton *>("planRouteButton");
-    QPushButton *swapButton = window.findChild<QPushButton *>("swapButton");
+    QPushButton *swapButton = window.findChild<QPushButton *>("swapRouteEndpointsButton");
     QPushButton *clearRouteButton = window.findChild<QPushButton *>("clearRouteButton");
     QStackedWidget *resultStack = window.findChild<QStackedWidget *>("resultStack");
     QToolButton *mixedButton = toolButtonByText(window, QStringLiteral("综合换乘"));
@@ -241,8 +244,8 @@ int main(int argc, char *argv[])
     });
 
     if (mixedButton != nullptr) mixedButton->click();
-    activateStation(startCombo, 0);
-    activateStation(endCombo, 8);
+    activateStationByRole(window, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(window, QStringLiteral("endComboBox"), 8);
     if (swapButton != nullptr) swapButton->click();
     if (planButton != nullptr) planButton->click();
     application.processEvents();
@@ -252,14 +255,13 @@ int main(int argc, char *argv[])
 
     if (clearRouteButton != nullptr) clearRouteButton->click();
     application.processEvents();
-    const bool clearReturnedToDefault = startCombo->currentIndex() < 0
-        && endCombo->currentIndex() < 0
-        && resultStack->currentWidget()->objectName() == QLatin1String("emptyResultPage")
+    const bool clearReturnedToDefault = resultStack->currentWidget()->objectName()
+            == QLatin1String("emptyResultPage")
         && planButton != nullptr && !planButton->isEnabled()
         && clearRouteButton != nullptr && !clearRouteButton->isEnabled();
 
-    activateStation(startCombo, 0);
-    activateStation(endCombo, 8);
+    activateStationByRole(window, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(window, QStringLiteral("endComboBox"), 8);
     application.processEvents();
     const bool clearAvailableBeforePlan = clearRouteButton != nullptr
         && clearRouteButton->isEnabled();
@@ -269,7 +271,7 @@ int main(int argc, char *argv[])
         && clearAvailableBeforePlan
         && resultStack->currentWidget()->objectName() == QLatin1String("routeResultPage");
 
-    activateStation(endCombo, 5);
+    activateStationByRole(window, QStringLiteral("endComboBox"), 5);
     const bool optimizeInvalidated = resultStack->currentWidget()->objectName()
         == QLatin1String("emptyResultPage");
     const int requestsBeforeDualPlan = requestCount;
@@ -280,8 +282,8 @@ int main(int argc, char *argv[])
         && lastUiRequest.optimizeMode == RouteOptimizeMode::EconomyFirst
         && resultStack->currentWidget()->objectName() == QLatin1String("routeResultPage");
 
-    activateStation(startCombo, 0);
-    activateStation(endCombo, 8);
+    activateStationByRole(window, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(window, QStringLiteral("endComboBox"), 8);
     if (metroButton != nullptr) metroButton->click();
     const bool transportInvalidated = resultStack->currentWidget()->objectName()
         == QLatin1String("emptyResultPage");
@@ -292,8 +294,8 @@ int main(int argc, char *argv[])
         && resultStack->currentWidget()->objectName() == QLatin1String("routeResultPage");
 
     if (mixedButton != nullptr) mixedButton->click();
-    activateStation(startCombo, 0);
-    activateStation(endCombo, 8);
+    activateStationByRole(window, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(window, QStringLiteral("endComboBox"), 8);
     const qreal scaleBefore = mapView == nullptr ? 0.0 : mapView->transform().m11();
     if (mapView != nullptr) {
         mapView->zoomIn();

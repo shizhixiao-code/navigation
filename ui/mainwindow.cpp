@@ -3,6 +3,8 @@
 
 #include "mapview.h"
 #include "routecardwidget.h"
+#include "routepointlistwidget.h"
+#include "routepointrowwidget.h"
 #include "transitmaprenderer.h"
 
 #include "../core/graph.h"
@@ -27,6 +29,8 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QListView>
 #include <QMouseEvent>
 #include <QPalette>
@@ -41,6 +45,7 @@
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
+#include <QUuid>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -119,11 +124,10 @@ MainWindow::MainWindow(const Graph &graph, QWidget *parent)
             m_transitRenderer, &TransitMapRenderer::stationClicked);
     connect(m_transitRenderer, &TransitMapRenderer::stationClicked,
             this, [this](const int stationId) {
-        if (m_selectionTarget == SelectionTarget::Start) {
-            setStartStation(stationId);
-        } else {
-            setEndStation(stationId);
+        if (m_activeRoutePointUniqueId.isEmpty() && !m_routePoints.isEmpty()) {
+            setActiveRoutePoint(m_routePoints.first().uniqueId);
         }
+        setRoutePointStation(m_activeRoutePointUniqueId, stationId);
     });
     mainLayout->addWidget(m_navigationPanel);
     mainLayout->addWidget(m_mapContainer, 1);
@@ -180,73 +184,6 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    if ((watched == m_startTagLabel || watched == m_endTagLabel)
-        && event->type() == QEvent::MouseButtonPress) {
-        const auto *mouseEvent = static_cast<QMouseEvent *>(event);
-        if (mouseEvent->button() == Qt::LeftButton) {
-            setSelectionTarget(watched == m_startTagLabel
-                               ? SelectionTarget::Start : SelectionTarget::End);
-            return true;
-        }
-    }
-
-    QComboBox *popupCombo = nullptr;
-    if (m_startComboBox != nullptr && watched == m_startComboBox->view()) {
-        popupCombo = m_startComboBox;
-    } else if (m_endComboBox != nullptr && watched == m_endComboBox->view()) {
-        popupCombo = m_endComboBox;
-    }
-
-    if (popupCombo != nullptr && (event->type() == QEvent::Show || event->type() == QEvent::Hide)) {
-        const bool isOpen = event->type() == QEvent::Show;
-        popupCombo->setProperty("popupOpen", isOpen);
-        popupCombo->style()->unpolish(popupCombo);
-        popupCombo->style()->polish(popupCombo);
-        popupCombo->update();
-
-        if (isOpen) {
-            QTimer::singleShot(0, popupCombo, [popupCombo] {
-                QWidget *popup = popupCombo->view()->window();
-                if (popup == nullptr) return;
-                popup->setAttribute(Qt::WA_TranslucentBackground, false);
-                popup->setStyleSheet(QStringLiteral("background: #FFFFFF; border: 0;"));
-                popup->setContentsMargins(0, 0, 0, 0);
-                if (popup->layout() != nullptr) {
-                    popup->layout()->setContentsMargins(0, 0, 0, 0);
-                }
-                const QPoint attachedTopLeft = popupCombo->mapToGlobal(
-                    QPoint(0, popupCombo->height() - 1));
-                popup->move(attachedTopLeft);
-                popup->resize(popupCombo->width(), popup->height());
-                applyStationPopupMask(popup);
-            });
-        }
-    }
-
-    auto *lineEdit = qobject_cast<QLineEdit *>(watched);
-    QComboBox *comboBox = nullptr;
-    SelectionTarget target = SelectionTarget::Start;
-    if (lineEdit == (m_startComboBox == nullptr ? nullptr : m_startComboBox->lineEdit())) {
-        comboBox = m_startComboBox;
-    } else if (lineEdit == (m_endComboBox == nullptr ? nullptr : m_endComboBox->lineEdit())) {
-        comboBox = m_endComboBox;
-        target = SelectionTarget::End;
-    }
-
-    if (lineEdit != nullptr && comboBox != nullptr) {
-        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::FocusIn) {
-            setSelectionTarget(target);
-            // The helper text is a real placeholder, so it cannot be selected or
-            // deleted. Keep the caret at position zero while no station is selected.
-            QTimer::singleShot(0, lineEdit, [this, comboBox, lineEdit] {
-                if (comboStationId(comboBox) < 0 && lineEdit->text().isEmpty()) {
-                    lineEdit->deselect();
-                    lineEdit->setCursorPosition(0);
-                }
-            });
-        }
-    }
-
     return QMainWindow::eventFilter(watched, event);
 }
 
@@ -286,8 +223,252 @@ void MainWindow::updateTransitLineVisibility()
     }
 }
 
+RoutePointRole MainWindow::roleAt(const int index) const
+{
+    if (index <= 0) return RoutePointRole::Start;
+    if (index >= m_routePoints.size() - 1) return RoutePointRole::End;
+    return RoutePointRole::Via;
+}
+
+void MainWindow::initializeRoutePoints()
+{
+    if (!m_routePoints.isEmpty()) return;
+
+    m_routePoints = {
+        RoutePoint{-1, QString(), QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        RoutePoint{-1, QString(), QUuid::createUuid().toString(QUuid::WithoutBraces)}
+    };
+    m_activeRoutePointIndex = 0;
+    m_activeRoutePointUniqueId = m_routePoints.first().uniqueId;
+}
+
+QVector<RoutePointStationOption> MainWindow::routePointStationOptions() const
+{
+    QVector<RoutePointStationOption> options;
+    if (m_graph == nullptr) return options;
+
+    options.reserve(m_graph->getVertexCount());
+    for (int stationId = 0; stationId < m_graph->getVertexCount(); ++stationId) {
+        options.append({stationId, stationDisplayText(stationId)});
+    }
+    return options;
+}
+
+int MainWindow::routePointIndexForUniqueId(const QString &uniqueId) const
+{
+    for (int index = 0; index < m_routePoints.size(); ++index) {
+        if (m_routePoints.at(index).uniqueId == uniqueId) return index;
+    }
+    return -1;
+}
+
+void MainWindow::setActiveRoutePoint(const QString &uniqueId)
+{
+    const int index = routePointIndexForUniqueId(uniqueId);
+    if (index < 0) return;
+    m_activeRoutePointUniqueId = uniqueId;
+    m_activeRoutePointIndex = index;
+}
+
+void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
+{
+    if (m_routePointList == nullptr) return;
+
+    initializeRoutePoints();
+    if (routePointIndexForUniqueId(m_activeRoutePointUniqueId) < 0) {
+        setActiveRoutePoint(m_routePoints.first().uniqueId);
+    }
+
+    const QVector<RoutePointStationOption> options = routePointStationOptions();
+    m_isSynchronizingSelection = true;
+    m_routePointList->clear();
+    for (int index = 0; index < m_routePoints.size(); ++index) {
+        const RoutePoint &point = m_routePoints.at(index);
+        auto *item = new QListWidgetItem(m_routePointList);
+        item->setData(Qt::UserRole, point.uniqueId);
+        item->setFlags(item->flags() | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+
+        auto *row = new RoutePointRowWidget(m_routePointList);
+        row->setStationOptions(options);
+        row->setRoutePoint(point, roleAt(index), m_routePoints.size() > 2,
+                           index < m_routePoints.size() - 1);
+        item->setSizeHint(row->sizeHint());
+        m_routePointList->setItemWidget(item, row);
+
+        connect(row, &RoutePointRowWidget::rowActivated, this,
+                [this](const QString &uniqueId) { setActiveRoutePoint(uniqueId); });
+        connect(row, &RoutePointRowWidget::stationSelected, this,
+                [this](const QString &uniqueId, const int stationId) {
+                    setRoutePointStation(uniqueId, stationId);
+                });
+        connect(row, &RoutePointRowWidget::invalidStationText, this,
+                [this](const QString &uniqueId, const QString &) {
+                    setActiveRoutePoint(uniqueId);
+                    showSelectionFeedback(QStringLiteral("未找到该站点，请从列表中选择"), true);
+                    rebuildRoutePointList(true);
+                });
+        connect(row, &RoutePointRowWidget::deleteRequested, this,
+                [this](const QString &uniqueId) { removeRoutePoint(uniqueId); });
+    }
+    m_isSynchronizingSelection = false;
+
+    const int rowCount = m_routePoints.size();
+    m_routePointList->setFixedHeight(rowCount * 52);
+    if (m_routePointCard != nullptr) {
+        m_routePointCard->setFixedHeight(rowCount * 52 + 2);
+    }
+    if (m_addRoutePointButton != nullptr) {
+        m_addRoutePointButton->setEnabled(rowCount < 6);
+    }
+    if (m_swapRouteEndpointsButton != nullptr) {
+        m_swapRouteEndpointsButton->setEnabled(rowCount >= 2);
+    }
+
+    if (focusActivePoint) {
+        const int activeIndex = routePointIndexForUniqueId(m_activeRoutePointUniqueId);
+        if (activeIndex >= 0) {
+            if (auto *item = m_routePointList->item(activeIndex)) {
+                if (auto *row = qobject_cast<RoutePointRowWidget *>(m_routePointList->itemWidget(item))) {
+                    row->focusStationInput();
+                }
+            }
+        }
+    }
+}
+
+void MainWindow::synchronizeRoutePointOrderFromView()
+{
+    if (m_routePointList == nullptr || m_routePointList->count() != m_routePoints.size()) return;
+
+    QVector<RoutePoint> orderedPoints;
+    orderedPoints.reserve(m_routePoints.size());
+    for (int index = 0; index < m_routePointList->count(); ++index) {
+        const QString uniqueId = m_routePointList->item(index)->data(Qt::UserRole).toString();
+        const int pointIndex = routePointIndexForUniqueId(uniqueId);
+        if (pointIndex >= 0) orderedPoints.append(m_routePoints.at(pointIndex));
+    }
+    if (orderedPoints.size() == m_routePoints.size()) m_routePoints = orderedPoints;
+    m_activeRoutePointIndex = routePointIndexForUniqueId(m_activeRoutePointUniqueId);
+}
+
+void MainWindow::refreshRoutePointRoles()
+{
+    rebuildRoutePointList();
+}
+
+void MainWindow::handleRoutePointOrderChanged()
+{
+    if (m_isSynchronizingSelection) return;
+    synchronizeRoutePointOrderFromView();
+    synchronizeEndpointStateFromRoutePoints();
+    invalidateCurrentRouteResult();
+    rebuildRoutePointList();
+    updateSelectionInterface();
+}
+
+void MainWindow::setRoutePointStation(const QString &uniqueId, const int stationId)
+{
+    const int index = routePointIndexForUniqueId(uniqueId);
+    if (index < 0 || !isValidStationId(stationId)) return;
+
+    RoutePoint &point = m_routePoints[index];
+    const bool changed = point.stationId != stationId;
+    point.stationId = stationId;
+    point.stationName = stationDisplayText(stationId);
+    setActiveRoutePoint(uniqueId);
+    synchronizeEndpointStateFromRoutePoints();
+    rebuildRoutePointList();
+    updateSelectionInterface();
+    if (changed) invalidateCurrentRouteResult();
+}
+
+void MainWindow::clearRoutePointStation(const QString &uniqueId)
+{
+    const int index = routePointIndexForUniqueId(uniqueId);
+    if (index < 0) return;
+    m_routePoints[index].stationId = -1;
+    m_routePoints[index].stationName.clear();
+    setActiveRoutePoint(uniqueId);
+    synchronizeEndpointStateFromRoutePoints();
+    invalidateCurrentRouteResult();
+    rebuildRoutePointList();
+    updateSelectionInterface();
+}
+
+void MainWindow::addRoutePoint()
+{
+    initializeRoutePoints();
+    if (m_routePoints.size() >= 6) {
+        showSelectionFeedback(QStringLiteral("最多添加4个途经点"), true);
+        return;
+    }
+
+    RoutePoint point{-1, QString(), QUuid::createUuid().toString(QUuid::WithoutBraces)};
+    m_routePoints.insert(m_routePoints.size() - 1, point);
+    setActiveRoutePoint(point.uniqueId);
+    invalidateCurrentRouteResult();
+    rebuildRoutePointList(true);
+    updateSelectionInterface();
+}
+
+void MainWindow::removeRoutePoint(const QString &uniqueId)
+{
+    if (m_routePoints.size() <= 2) return;
+    const int index = routePointIndexForUniqueId(uniqueId);
+    if (index < 0) return;
+    m_routePoints.removeAt(index);
+    if (m_activeRoutePointUniqueId == uniqueId) {
+        const int nextIndex = qBound(0, index, m_routePoints.size() - 1);
+        setActiveRoutePoint(m_routePoints.at(nextIndex).uniqueId);
+    }
+    synchronizeEndpointStateFromRoutePoints();
+    invalidateCurrentRouteResult();
+    rebuildRoutePointList();
+    updateSelectionInterface();
+}
+
+void MainWindow::swapRouteEndpoints()
+{
+    initializeRoutePoints();
+    if (m_routePoints.size() < 2) return;
+    std::swap(m_routePoints.first(), m_routePoints.last());
+    synchronizeEndpointStateFromRoutePoints();
+    invalidateCurrentRouteResult();
+    rebuildRoutePointList();
+    updateSelectionInterface();
+}
+
+void MainWindow::synchronizeEndpointStateFromRoutePoints()
+{
+    if (m_routePoints.size() < 2) {
+        m_startStationId = -1;
+        m_endStationId = -1;
+        return;
+    }
+    m_startStationId = m_routePoints.first().stationId;
+    m_endStationId = m_routePoints.last().stationId;
+}
+
+bool MainWindow::routePointsReadyToPlan() const
+{
+    if (m_routePoints.size() < 2) return false;
+    for (int index = 0; index < m_routePoints.size(); ++index) {
+        if (!isValidStationId(m_routePoints.at(index).stationId)) return false;
+        if (index > 0 && m_routePoints.at(index - 1).stationId == m_routePoints.at(index).stationId) {
+            return false;
+        }
+    }
+    return m_walkModeButton == nullptr || !m_walkModeButton->isChecked();
+}
+
 void MainWindow::populateStationSelectors()
 {
+    if (m_graph == nullptr || m_routePointList == nullptr) return;
+    initializeRoutePoints();
+    synchronizeEndpointStateFromRoutePoints();
+    rebuildRoutePointList();
+    return;
+
     if (m_graph == nullptr || m_startComboBox == nullptr || m_endComboBox == nullptr) return;
 
     m_isSynchronizingSelection = true;
@@ -334,30 +515,46 @@ void MainWindow::populateStationSelectors()
 
 bool MainWindow::setStartStation(const int stationId)
 {
+    initializeRoutePoints();
     if (!isValidStationId(stationId)) return false;
-    const bool changed = m_startStationId != stationId;
+    const bool changed = m_routePoints.first().stationId != stationId;
+    setRoutePointStation(m_routePoints.first().uniqueId, stationId);
+    return changed;
+
+    if (!isValidStationId(stationId)) return false;
+    const bool legacyChanged = m_startStationId != stationId;
     m_startStationId = stationId;
     m_selectionTarget = SelectionTarget::End;
     updateSelectionInterface();
-    if (changed) invalidateCurrentRouteResult();
+    if (legacyChanged) invalidateCurrentRouteResult();
     printSelectionState();
     return true;
 }
 
 bool MainWindow::setEndStation(const int stationId)
 {
+    initializeRoutePoints();
     if (!isValidStationId(stationId)) return false;
-    const bool changed = m_endStationId != stationId;
+    const bool changed = m_routePoints.last().stationId != stationId;
+    setRoutePointStation(m_routePoints.last().uniqueId, stationId);
+    return changed;
+
+    if (!isValidStationId(stationId)) return false;
+    const bool legacyChanged = m_endStationId != stationId;
     m_endStationId = stationId;
     m_selectionTarget = SelectionTarget::End;
     updateSelectionInterface();
-    if (changed) invalidateCurrentRouteResult();
+    if (legacyChanged) invalidateCurrentRouteResult();
     printSelectionState();
     return true;
 }
 
 void MainWindow::clearStartStation()
 {
+    initializeRoutePoints();
+    clearRoutePointStation(m_routePoints.first().uniqueId);
+    return;
+
     clearCurrentRouteResult();
     m_startStationId = -1;
     m_selectionTarget = SelectionTarget::Start;
@@ -367,6 +564,10 @@ void MainWindow::clearStartStation()
 
 void MainWindow::clearEndStation()
 {
+    initializeRoutePoints();
+    clearRoutePointStation(m_routePoints.last().uniqueId);
+    return;
+
     clearCurrentRouteResult();
     m_endStationId = -1;
     m_selectionTarget = SelectionTarget::End;
@@ -376,6 +577,18 @@ void MainWindow::clearEndStation()
 
 void MainWindow::clearAllSelections()
 {
+    initializeRoutePoints();
+    for (RoutePoint &point : m_routePoints) {
+        point.stationId = -1;
+        point.stationName.clear();
+    }
+    setActiveRoutePoint(m_routePoints.first().uniqueId);
+    synchronizeEndpointStateFromRoutePoints();
+    clearCurrentRouteResult();
+    rebuildRoutePointList(true);
+    updateSelectionInterface();
+    return;
+
     m_startStationId = -1;
     m_endStationId = -1;
     m_selectionTarget = SelectionTarget::Start;
@@ -389,6 +602,9 @@ void MainWindow::clearAllSelections()
 
 void MainWindow::swapSelections()
 {
+    swapRouteEndpoints();
+    return;
+
     const bool hasStart = isValidStationId(m_startStationId);
     const bool hasEnd = isValidStationId(m_endStationId);
     if (hasStart && hasEnd) {
@@ -448,6 +664,27 @@ void MainWindow::applySelectionStateToMap()
 
 void MainWindow::updateSelectionInterface()
 {
+    if (m_routePointList != nullptr) {
+        synchronizeEndpointStateFromRoutePoints();
+        applySelectionStateToMap();
+        updateEmptyResultState();
+        const bool canPlan = !m_isPlanning && routePointsReadyToPlan();
+        if (m_planRouteButton != nullptr) m_planRouteButton->setEnabled(canPlan);
+        if (m_addRoutePointButton != nullptr) m_addRoutePointButton->setEnabled(m_routePoints.size() < 6);
+        if (m_swapRouteEndpointsButton != nullptr) m_swapRouteEndpointsButton->setEnabled(m_routePoints.size() >= 2);
+        if (m_clearRouteButton != nullptr) {
+            bool hasSelection = m_hasCurrentRoute;
+            for (const RoutePoint &point : m_routePoints) hasSelection = hasSelection || isValidStationId(point.stationId);
+            m_clearRouteButton->setEnabled(hasSelection && !m_isPlanning);
+        }
+        if (m_clearAllButton != nullptr) {
+            bool hasSelection = m_hasCurrentRoute;
+            for (const RoutePoint &point : m_routePoints) hasSelection = hasSelection || isValidStationId(point.stationId);
+            m_clearAllButton->setEnabled(hasSelection);
+        }
+        return;
+    }
+
     if (m_startComboBox == nullptr || m_endComboBox == nullptr) return;
     synchronizeSelectionControls();
     applySelectionStateToMap();
@@ -504,6 +741,10 @@ void MainWindow::handleRoutePlanRequest()
     if (m_isPlanning || m_planRouteButton == nullptr
         || !m_planRouteButton->isEnabled()) {
         if (!m_isPlanning) displayRouteError(QStringLiteral("请先选择有效的起点和终点"));
+        return;
+    }
+    if (m_routePoints.size() > 2) {
+        displayRouteError(QStringLiteral("多地点分段规划将在后续完成"));
         return;
     }
     RouteRequest baseRequest;
@@ -918,8 +1159,46 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         QLabel#algorithmExpandedText {
             color: #5F6368; font-size: 12px;
         }
-        QFrame#routeInputCard, QFrame#departureCard {
+        QFrame#routeInputCard, QFrame#departureCard, QFrame#routePointCard {
             background: #FFFFFF; border: 1px solid #E5E9F0; border-radius: 12px;
+        }
+        QListWidget#routePointList {
+            background: transparent; border: 0; outline: 0; padding: 0;
+        }
+        QWidget#routePointRowWidget { background: transparent; }
+        QFrame#routePointSeparator {
+            background: #E8EAED; border: 0; margin-left: 42px; margin-right: 8px;
+        }
+        QToolButton#routePointDragHandle {
+            border: 0; background: transparent; color: #80868B; font-size: 18px;
+        }
+        QToolButton#routePointDragHandle:hover { background: #F1F3F4; border-radius: 6px; }
+        QLabel#routePointRoleBadge { min-width: 26px; min-height: 26px; }
+        QComboBox#routePointStationInput, QComboBox#startComboBox,
+        QComboBox#viaComboBox, QComboBox#endComboBox {
+            min-height: 40px; background: transparent; border: 0; color: #202124;
+            font-size: 15px; padding: 0 3px; border-radius: 8px;
+        }
+        QComboBox#routePointStationInput:hover, QComboBox#startComboBox:hover,
+        QComboBox#viaComboBox:hover, QComboBox#endComboBox:hover { background: #F8F9FA; }
+        QComboBox#routePointStationInput:focus, QComboBox#startComboBox:focus,
+        QComboBox#viaComboBox:focus, QComboBox#endComboBox:focus { background: #FFFFFF; }
+        QToolButton#routePointSearchButton, QToolButton#routePointDeleteButton {
+            border: 0; border-radius: 14px; background: transparent; color: #5F6368; font-size: 20px;
+        }
+        QToolButton#routePointSearchButton:hover, QToolButton#routePointDeleteButton:hover {
+            background: #F1F3F4; color: #1A73E8;
+        }
+        QToolButton#addRoutePointButton, QPushButton#swapRouteEndpointsButton {
+            min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px;
+            background: #FFFFFF; border: 1px solid #DADCE0; border-radius: 18px;
+            color: #1A73E8; font-size: 20px; font-weight: 600;
+        }
+        QToolButton#addRoutePointButton:hover, QPushButton#swapRouteEndpointsButton:hover {
+            background: #E8F0FE; border-color: #AECBFA;
+        }
+        QToolButton#addRoutePointButton:disabled, QPushButton#swapRouteEndpointsButton:disabled {
+            color: #9AA0A6; background: #F8F9FA; border-color: #E8EAED;
         }
         QFrame#departureCard QLabel#cardCaption { font-size: 16px; }
         QFrame#emptyStateCard {
@@ -1036,7 +1315,7 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         button->setText(text);
         button->setObjectName(QStringLiteral("transportModeButton"));
         // All four segments must share the available row width equally.  Using
-        // Ignored prevents the longer "步行换乘" text from pushing the final
+        // Ignored keeps all four transport choices at equal width.
         // segment outside the rounded switcher and clipping its right edge.
         button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
         button->setMinimumWidth(0);
@@ -1049,7 +1328,7 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
     setupTransportButton(m_mixedModeButton, QStringLiteral("综合换乘"), QStringLiteral(":/assets/icons/transfer_gray.svg"));
     setupTransportButton(m_metroModeButton, QStringLiteral("地铁"), QStringLiteral(":/assets/icons/metro_gray.svg"));
     setupTransportButton(m_busModeButton, QStringLiteral("公交"), QStringLiteral(":/assets/icons/bus_gray.svg"));
-    setupTransportButton(m_walkModeButton, QStringLiteral("步行换乘"), QStringLiteral(":/assets/icons/walk_gray.svg"));
+    setupTransportButton(m_walkModeButton, QStringLiteral("步行"), QStringLiteral(":/assets/icons/walk_gray.svg"));
     auto *transportGroup = new QButtonGroup(panel);
     transportGroup->setExclusive(true);
     for (QToolButton *button : {m_mixedModeButton, m_metroModeButton, m_busModeButton, m_walkModeButton}) {
@@ -1057,7 +1336,7 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         transportModes->addWidget(button, 1);
     }
     m_mixedModeButton->setChecked(true);
-    m_walkModeButton->setToolTip(QStringLiteral("当前版本仅支持换乘步行，不支持纯步行全程导航"));
+    m_walkModeButton->setToolTip(QStringLiteral("仅查看地铁与公交之间的换乘步行连接"));
     const auto refreshTransportIcons = [this] {
         m_mixedModeButton->setIcon(QIcon(m_mixedModeButton->isChecked()
             ? QStringLiteral(":/assets/icons/transfer_blue.svg") : QStringLiteral(":/assets/icons/transfer_gray.svg")));
@@ -1077,69 +1356,38 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
     m_transportModeHintLabel->setWordWrap(true);
     m_transportModeHintLabel->setVisible(false);
     layout->addWidget(m_transportModeHintLabel);
-    auto *routeInputCard = makeCard(QStringLiteral("routeInputCard"), panel);
-    routeInputCard->setFixedHeight(138);
-    auto *routeCardLayout = new QVBoxLayout(routeInputCard);
-    routeCardLayout->setContentsMargins(16, 13, 16, 13);
-    routeCardLayout->setSpacing(0);
+    m_routePointArea = new QWidget(panel);
+    m_routePointArea->setObjectName(QStringLiteral("routePointArea"));
+    auto *routePointAreaLayout = new QHBoxLayout(m_routePointArea);
+    routePointAreaLayout->setContentsMargins(0, 0, 0, 0);
+    routePointAreaLayout->setSpacing(8);
 
-    auto *locationRow = new QHBoxLayout;
-    locationRow->setContentsMargins(0, 0, 0, 0);
-    locationRow->setSpacing(8);
-    auto *markers = new QVBoxLayout;
-    markers->setContentsMargins(6, 0, 0, 0);
-    markers->setSpacing(0);
-    m_startTagLabel = makeLabel(QStringLiteral("起"), QStringLiteral("startTagLabel"), routeInputCard);
-    m_startTagLabel->setFixedSize(32, 32);
-    m_startTagLabel->setAlignment(Qt::AlignCenter);
-    m_startTagLabel->setCursor(Qt::PointingHandCursor);
-    m_startTagLabel->installEventFilter(this);
-    m_startTagLabel->setStyleSheet(
-        "background: #E8F0FE; color: #1A73E8; border-radius: 8px; font-size: 16px; font-weight: 600;");
-    m_routeConnector = new QFrame(routeInputCard);
-    m_routeConnector->setObjectName(QStringLiteral("routeConnector"));
-    m_routeConnector->setMinimumHeight(42);
-    m_routeConnector->setFixedWidth(12);
-    m_routeConnector->setStyleSheet("border-left: 1px dashed #BDC1C6; margin-left: 5px;");
-    m_endTagLabel = makeLabel(QStringLiteral("终"), QStringLiteral("endTagLabel"), routeInputCard);
-    m_endTagLabel->setFixedSize(32, 32);
-    m_endTagLabel->setAlignment(Qt::AlignCenter);
-    m_endTagLabel->setCursor(Qt::PointingHandCursor);
-    m_endTagLabel->installEventFilter(this);
-    m_endTagLabel->setStyleSheet(
-        "background: #FDECEA; color: #D93025; border-radius: 8px; font-size: 16px; font-weight: 600;");
-    markers->addWidget(m_startTagLabel, 0, Qt::AlignHCenter | Qt::AlignBottom);
-    markers->addWidget(m_routeConnector, 1, Qt::AlignHCenter);
-    markers->addWidget(m_endTagLabel, 0, Qt::AlignHCenter | Qt::AlignTop);
+    m_routePointCard = makeCard(QStringLiteral("routePointCard"), m_routePointArea);
+    auto *routePointCardLayout = new QVBoxLayout(m_routePointCard);
+    routePointCardLayout->setContentsMargins(0, 0, 0, 0);
+    routePointCardLayout->setSpacing(0);
+    m_routePointList = new RoutePointListWidget(m_routePointCard);
+    m_routePointList->setObjectName(QStringLiteral("routePointList"));
+    routePointCardLayout->addWidget(m_routePointList);
+    routePointAreaLayout->addWidget(m_routePointCard, 1);
 
-    auto *inputColumn = new QVBoxLayout;
-    inputColumn->setContentsMargins(0, 0, 0, 0);
-    inputColumn->setSpacing(0);
-    m_startComboBox = new QComboBox(routeInputCard);
-    m_startComboBox->setObjectName(QStringLiteral("startComboBox"));
-    m_startComboBox->setEditable(true);
-    m_startComboBox->setInsertPolicy(QComboBox::NoInsert);
-    m_startComboBox->setPlaceholderText(QStringLiteral("选择起点，或在地图上点击起点"));
-    auto *inputSeparator = new QFrame(routeInputCard);
-    inputSeparator->setObjectName(QStringLiteral("inputSeparator"));
-    inputSeparator->setFrameShape(QFrame::HLine);
-    m_endComboBox = new QComboBox(routeInputCard);
-    m_endComboBox->setObjectName(QStringLiteral("endComboBox"));
-    m_endComboBox->setEditable(true);
-    m_endComboBox->setInsertPolicy(QComboBox::NoInsert);
-    m_endComboBox->setPlaceholderText(QStringLiteral("选择终点，或在地图上点击终点"));
-    inputColumn->addWidget(m_startComboBox);
-    inputColumn->addWidget(inputSeparator);
-    inputColumn->addWidget(m_endComboBox);
-
-    m_swapButton = new QPushButton(QStringLiteral("⇅"), routeInputCard);
-    m_swapButton->setObjectName(QStringLiteral("swapButton"));
-    m_swapButton->setToolTip(QStringLiteral("交换起点和终点"));
-    locationRow->addLayout(markers);
-    locationRow->addLayout(inputColumn, 1);
-    locationRow->addWidget(m_swapButton, 0, Qt::AlignVCenter);
-    routeCardLayout->addLayout(locationRow, 1);
-    layout->addWidget(routeInputCard);
+    // Adding a via point and swapping the two endpoints are sibling actions:
+    // they deliberately share one horizontal row beside the ordered list.
+    auto *routePointActions = new QWidget(m_routePointArea);
+    auto *routePointActionsLayout = new QHBoxLayout(routePointActions);
+    routePointActionsLayout->setContentsMargins(0, 0, 0, 0);
+    routePointActionsLayout->setSpacing(6);
+    m_addRoutePointButton = new QToolButton(routePointActions);
+    m_addRoutePointButton->setObjectName(QStringLiteral("addRoutePointButton"));
+    m_addRoutePointButton->setText(QStringLiteral("+"));
+    m_addRoutePointButton->setToolTip(QStringLiteral("添加途经点（最多4个）"));
+    m_swapRouteEndpointsButton = new QPushButton(QStringLiteral("⇅"), routePointActions);
+    m_swapRouteEndpointsButton->setObjectName(QStringLiteral("swapRouteEndpointsButton"));
+    m_swapRouteEndpointsButton->setToolTip(QStringLiteral("交换首尾地点"));
+    routePointActionsLayout->addWidget(m_addRoutePointButton);
+    routePointActionsLayout->addWidget(m_swapRouteEndpointsButton);
+    routePointAreaLayout->addWidget(routePointActions, 0, Qt::AlignVCenter);
+    layout->addWidget(m_routePointArea);
 
     auto *departureCard = makeCard(QStringLiteral("departureCard"), panel);
     departureCard->setFixedHeight(60);
@@ -1184,130 +1432,16 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
     connect(m_clearAllButton, &QToolButton::clicked, this, [this] {
         clearAllSelections();
     });
-    connect(m_swapButton, &QPushButton::clicked, this, [this] {
-        swapSelections();
-    });
-    connect(m_startComboBox, QOverload<int>::of(&QComboBox::activated), this, [this](const int) {
-        if (m_isSynchronizingSelection) return;
-        const int stationId = comboStationId(m_startComboBox);
-        if (stationId < 0) clearStartStation();
-        else setStartStation(stationId);
-    });
-    connect(m_endComboBox, QOverload<int>::of(&QComboBox::activated), this, [this](const int) {
-        if (m_isSynchronizingSelection) return;
-        const int stationId = comboStationId(m_endComboBox);
-        if (stationId < 0) clearEndStation();
-        else setEndStation(stationId);
-    });
-    const auto installPromptEditing = [this](QComboBox *comboBox, const SelectionTarget target) {
-        QLineEdit *lineEdit = comboBox->lineEdit();
-        lineEdit->installEventFilter(this);
-        QAction *searchAction = lineEdit->addAction(
-            QIcon(QStringLiteral(":/assets/icons/search_blue.svg")), QLineEdit::TrailingPosition);
-        searchAction->setToolTip(QStringLiteral("搜索或展开站点列表"));
-        connect(searchAction, &QAction::triggered, comboBox, &QComboBox::showPopup);
-
-        comboBox->setMaxVisibleItems(8);
-        QAbstractItemView *popupView = comboBox->view();
-        popupView->setObjectName(QStringLiteral("stationPopupView"));
-        popupView->setMouseTracking(true);
-        popupView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-        popupView->installEventFilter(this);
-        QWidget *popupWindow = popupView->window();
-        if (popupWindow != nullptr && popupWindow != comboBox->window()) {
-            popupWindow->setWindowFlag(Qt::NoDropShadowWindowHint, true);
-            popupWindow->setAttribute(Qt::WA_TranslucentBackground, false);
-            popupWindow->setStyleSheet(QStringLiteral("background: #FFFFFF; border: 0;"));
-            popupWindow->setContentsMargins(0, 0, 0, 0);
-            if (popupWindow->layout() != nullptr) {
-                popupWindow->layout()->setContentsMargins(0, 0, 0, 0);
-            }
-        }
-        if (auto *listView = qobject_cast<QListView *>(popupView)) {
-            listView->setSpacing(2);
-            listView->setUniformItemSizes(true);
-        }
-        popupView->setStyleSheet(QStringLiteral(R"(
-            QAbstractItemView#stationPopupView {
-                background: #FFFFFF;
-                border: 1px solid #0B7895;
-                border-top: 0;
-                border-top-left-radius: 0;
-                border-top-right-radius: 0;
-                border-bottom-left-radius: 10px;
-                border-bottom-right-radius: 10px;
-                outline: 0;
-                padding: 7px 4px 9px 4px;
-                color: #202124;
-                font-family: "Microsoft YaHei UI";
-                font-size: 16px;
-                selection-background-color: #E8F0FE;
-                selection-color: #174EA6;
-            }
-            QAbstractItemView#stationPopupView::item {
-                min-height: 42px;
-                padding: 6px 12px;
-                margin: 1px 3px;
-                border: 0;
-                border-radius: 7px;
-            }
-            QAbstractItemView#stationPopupView::item:hover {
-                background: #F1F3F4;
-                color: #202124;
-            }
-            QAbstractItemView#stationPopupView::item:selected {
-                background: #E8F0FE;
-                color: #174EA6;
-            }
-            QScrollBar:vertical {
-                width: 7px;
-                margin: 8px 2px 8px 0;
-                background: transparent;
-            }
-            QScrollBar::handle:vertical {
-                background: #C7CCD4;
-                min-height: 32px;
-                border-radius: 3px;
-            }
-            QScrollBar::handle:vertical:hover { background: #AEB4BE; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-            QAbstractScrollArea::corner { background: transparent; border: 0; }
-        )"));
-        Q_UNUSED(target)
-    };
-    installPromptEditing(m_startComboBox, SelectionTarget::Start);
-    installPromptEditing(m_endComboBox, SelectionTarget::End);
-    connect(m_startComboBox->lineEdit(), &QLineEdit::selectionChanged, this, [this] {
-        if (!m_isSynchronizingSelection) setSelectionTarget(SelectionTarget::Start);
-    });
-    connect(m_endComboBox->lineEdit(), &QLineEdit::selectionChanged, this, [this] {
-        if (!m_isSynchronizingSelection) setSelectionTarget(SelectionTarget::End);
-    });
-    const auto validateTypedStation = [this](QComboBox *comboBox, const SelectionTarget target) {
-        if (m_isSynchronizingSelection) return;
-        const int stationId = stationIdFromInputText(comboBox->currentText());
-        if (stationId >= 0) {
-            if (target == SelectionTarget::Start) setStartStation(stationId);
-            else setEndStation(stationId);
-        } else if (!comboBox->currentText().trimmed().isEmpty()) {
-            synchronizeSelectionControls();
-            showSelectionFeedback(QStringLiteral("未找到该站点，请从列表中选择"));
-        }
-    };
-    connect(m_startComboBox->lineEdit(), &QLineEdit::editingFinished, this, [validateTypedStation, this] {
-        validateTypedStation(m_startComboBox, SelectionTarget::Start);
-    });
-    connect(m_endComboBox->lineEdit(), &QLineEdit::editingFinished, this, [validateTypedStation, this] {
-        validateTypedStation(m_endComboBox, SelectionTarget::End);
-    });
+    connect(m_addRoutePointButton, &QToolButton::clicked, this, &MainWindow::addRoutePoint);
+    connect(m_swapRouteEndpointsButton, &QPushButton::clicked,
+            this, &MainWindow::swapRouteEndpoints);
+    connect(m_routePointList, &RoutePointListWidget::routePointOrderChanged,
+            this, &MainWindow::handleRoutePointOrderChanged);
     connect(m_planRouteButton, &QPushButton::clicked, this, [this] {
         requestRoutePlan();
     });
     connect(m_departureTimeEdit, &QDateTimeEdit::timeChanged,
             this, [this](const QTime &) { invalidateCurrentRouteResult(); });
-    setTabOrder(m_startComboBox, m_endComboBox);
-    setTabOrder(m_endComboBox, m_departureTimeEdit);
     setTabOrder(m_departureTimeEdit, m_planRouteButton);
     setTabOrder(m_planRouteButton, m_clearRouteButton);
     return panel;
