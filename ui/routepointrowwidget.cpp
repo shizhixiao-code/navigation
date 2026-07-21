@@ -30,7 +30,7 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("routePointRowWidget"));
-    setFixedHeight(52);
+    setFixedHeight(50);
 
     auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(8, 0, 8, 0);

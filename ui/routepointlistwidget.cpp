@@ -9,7 +9,10 @@ RoutePointListWidget::RoutePointListWidget(QWidget *parent)
     setDragDropMode(QAbstractItemView::InternalMove);
     setDefaultDropAction(Qt::MoveAction);
     setDragDropOverwriteMode(false);
-    setSelectionMode(QAbstractItemView::SingleSelection);
+    // Rows are activated through their own controls. Keeping the QListWidget
+    // unselected prevents Qt's default blue selection rectangle from covering
+    // a row divider when an input gains focus.
+    setSelectionMode(QAbstractItemView::NoSelection);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setSpacing(0);

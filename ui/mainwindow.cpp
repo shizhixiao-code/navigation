@@ -127,7 +127,15 @@ MainWindow::MainWindow(const Graph &graph, QWidget *parent)
         if (m_activeRoutePointUniqueId.isEmpty() && !m_routePoints.isEmpty()) {
             setActiveRoutePoint(m_routePoints.first().uniqueId);
         }
+        const int selectedIndex = routePointIndexForUniqueId(m_activeRoutePointUniqueId);
         setRoutePointStation(m_activeRoutePointUniqueId, stationId);
+
+        // Map picking follows the ordered journey: start, each via point, then
+        // end. Once the endpoint is active, further clicks simply replace it.
+        if (selectedIndex >= 0 && selectedIndex < m_routePoints.size() - 1) {
+            setActiveRoutePoint(m_routePoints.at(selectedIndex + 1).uniqueId);
+            rebuildRoutePointList(true);
+        }
     });
     mainLayout->addWidget(m_navigationPanel);
     mainLayout->addWidget(m_mapContainer, 1);
@@ -281,7 +289,18 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
 
     const QVector<RoutePointStationOption> options = routePointStationOptions();
     m_isSynchronizingSelection = true;
-    m_routePointList->clear();
+    // QListWidget::clear() removes items but can defer deletion of widgets
+    // installed with setItemWidget(). Remove them explicitly so no obsolete
+    // input remains discoverable after clearing or rebuilding the route list.
+    while (m_routePointList->count() > 0) {
+        QListWidgetItem *oldItem = m_routePointList->item(0);
+        QWidget *oldRow = m_routePointList->itemWidget(oldItem);
+        if (oldRow != nullptr) {
+            m_routePointList->removeItemWidget(oldItem);
+            delete oldRow;
+        }
+        delete m_routePointList->takeItem(0);
+    }
     for (int index = 0; index < m_routePoints.size(); ++index) {
         const RoutePoint &point = m_routePoints.at(index);
         auto *item = new QListWidgetItem(m_routePointList);
@@ -313,9 +332,9 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
     m_isSynchronizingSelection = false;
 
     const int rowCount = m_routePoints.size();
-    m_routePointList->setFixedHeight(rowCount * 52);
+    m_routePointList->setFixedHeight(rowCount * 50);
     if (m_routePointCard != nullptr) {
-        m_routePointCard->setFixedHeight(rowCount * 52 + 2);
+        m_routePointCard->setFixedHeight(rowCount * 50 + 2);
     }
     if (m_addRoutePointButton != nullptr) {
         m_addRoutePointButton->setEnabled(rowCount < 6);
@@ -577,11 +596,12 @@ void MainWindow::clearEndStation()
 
 void MainWindow::clearAllSelections()
 {
+    // Clearing a route is also the reset point for the dynamic editor. It must
+    // remove all via rows rather than leave an empty multi-point shell behind.
+    m_routePoints.clear();
+    m_activeRoutePointIndex = -1;
+    m_activeRoutePointUniqueId.clear();
     initializeRoutePoints();
-    for (RoutePoint &point : m_routePoints) {
-        point.stationId = -1;
-        point.stationName.clear();
-    }
     setActiveRoutePoint(m_routePoints.first().uniqueId);
     synchronizeEndpointStateFromRoutePoints();
     clearCurrentRouteResult();
@@ -1164,6 +1184,11 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         }
         QListWidget#routePointList {
             background: transparent; border: 0; outline: 0; padding: 0;
+        }
+        QListWidget#routePointList::item,
+        QListWidget#routePointList::item:selected,
+        QListWidget#routePointList::item:hover {
+            background: transparent; border: 0;
         }
         QWidget#routePointRowWidget { background: transparent; }
         QFrame#routePointSeparator {
