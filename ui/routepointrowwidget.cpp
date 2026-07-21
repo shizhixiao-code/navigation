@@ -2,11 +2,13 @@
 
 #include <QComboBox>
 #include <QCompleter>
+#include <QApplication>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QToolButton>
@@ -50,6 +52,7 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     m_dragHandleButton->setToolTip(QStringLiteral("拖动调整地点顺序"));
     m_dragHandleButton->setCursor(Qt::OpenHandCursor);
     m_dragHandleButton->setFixedSize(26, 32);
+    m_dragHandleButton->installEventFilter(this);
 
     m_roleBadgeLabel = new QLabel(this);
     m_roleBadgeLabel->setObjectName(QStringLiteral("routePointRoleBadge"));
@@ -168,6 +171,34 @@ QString RoutePointRowWidget::uniqueId() const
 
 bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_dragHandleButton) {
+        if (event->type() == QEvent::MouseButtonPress) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                m_dragPressGlobalPosition = mouseEvent->globalPos();
+                m_dragStarted = false;
+                m_dragHandleButton->setCursor(Qt::ClosedHandCursor);
+                emit rowActivated(m_point.uniqueId);
+            }
+        } else if (event->type() == QEvent::MouseMove) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            if (!m_dragStarted && mouseEvent->buttons().testFlag(Qt::LeftButton)
+                && (mouseEvent->globalPos() - m_dragPressGlobalPosition)
+                       .manhattanLength() >= QApplication::startDragDistance()) {
+                m_dragStarted = true;
+            }
+            if (m_dragStarted) return true;
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            const bool completedDrag = m_dragStarted && mouseEvent->button() == Qt::LeftButton;
+            m_dragHandleButton->setCursor(Qt::OpenHandCursor);
+            m_dragStarted = false;
+            if (completedDrag) {
+                emit dragFinished(m_point.uniqueId, mouseEvent->globalPos());
+                return true;
+            }
+        }
+    }
     if ((watched == m_stationInput->lineEdit() || watched == m_roleBadgeLabel)
         && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress)) {
         emit rowActivated(m_point.uniqueId);

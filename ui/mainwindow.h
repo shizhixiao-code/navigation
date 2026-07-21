@@ -73,6 +73,7 @@ private:
     void clearRoutePointStation(const QString &uniqueId);
     void addRoutePoint();
     void removeRoutePoint(const QString &uniqueId);
+    void moveRoutePoint(const QString &uniqueId, int destinationIndex);
     void swapRouteEndpoints();
     void synchronizeEndpointStateFromRoutePoints();
     bool routePointsReadyToPlan() const;

@@ -2,6 +2,7 @@
 
 #include "routepointtypes.h"
 
+#include <QPoint>
 #include <QWidget>
 
 class QComboBox;
@@ -26,6 +27,7 @@ public:
 
 signals:
     void rowActivated(const QString &uniqueId);
+    void dragFinished(const QString &uniqueId, const QPoint &globalPosition);
     void stationSelected(const QString &uniqueId, int stationId);
     void invalidStationText(const QString &uniqueId, const QString &text);
     void deleteRequested(const QString &uniqueId);
@@ -46,4 +48,6 @@ private:
     QToolButton *m_searchButton = nullptr;
     QToolButton *m_deleteButton = nullptr;
     QFrame *m_separator = nullptr;
+    QPoint m_dragPressGlobalPosition;
+    bool m_dragStarted = false;
 };

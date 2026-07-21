@@ -3,6 +3,7 @@
 #include "../data/networkdata.h"
 #include "../ui/mainwindow.h"
 #include "../ui/mapview.h"
+#include "../ui/routepointrowwidget.h"
 #include "../ui/transitmaprenderer.h"
 
 #include <QApplication>
@@ -476,6 +477,50 @@ int main(int argc, char *argv[])
         && endpointEndCombo->currentData(Qt::UserRole).toInt() == 7;
     endpointWindow.close();
 
+    // Regression: an internal row move changes the route roles by position:
+    // first is start, last is end, and every row between them is a via point.
+    MainWindow reorderWindow(graph);
+    reorderWindow.resize(1280, 760);
+    reorderWindow.show();
+    application.processEvents();
+    activateStationByRole(reorderWindow, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(reorderWindow, QStringLiteral("endComboBox"), 8);
+    QToolButton *reorderAddButton = reorderWindow.findChild<QToolButton *>("addRoutePointButton");
+    if (reorderAddButton != nullptr) reorderAddButton->click();
+    application.processEvents();
+    activateStationByRole(reorderWindow, QStringLiteral("viaComboBox"), 4);
+    application.processEvents();
+    auto *reorderList = reorderWindow.findChild<QListWidget *>("routePointList");
+    if (reorderList != nullptr && reorderList->count() == 3) {
+        auto *startRow = qobject_cast<RoutePointRowWidget *>(
+            reorderList->itemWidget(reorderList->item(0)));
+        const QRect lastRect = reorderList->visualItemRect(reorderList->item(2));
+        const QPoint dropPosition = reorderList->viewport()->mapToGlobal(
+            QPoint(lastRect.center().x(), lastRect.bottom()));
+        if (startRow != nullptr) {
+            QMetaObject::invokeMethod(startRow, "dragFinished", Qt::DirectConnection,
+                                      Q_ARG(QString, startRow->uniqueId()),
+                                      Q_ARG(QPoint, dropPosition));
+        }
+    }
+    application.processEvents();
+    application.processEvents();
+    QComboBox *reorderedStart = reorderWindow.findChild<QComboBox *>("startComboBox");
+    QComboBox *reorderedVia = reorderWindow.findChild<QComboBox *>("viaComboBox");
+    QComboBox *reorderedEnd = reorderWindow.findChild<QComboBox *>("endComboBox");
+    const int reorderedStartId = reorderedStart == nullptr ? -99
+        : reorderedStart->currentData(Qt::UserRole).toInt();
+    const int reorderedViaId = reorderedVia == nullptr ? -99
+        : reorderedVia->currentData(Qt::UserRole).toInt();
+    const int reorderedEndId = reorderedEnd == nullptr ? -99
+        : reorderedEnd->currentData(Qt::UserRole).toInt();
+    const bool dragReassignsRoutePointRoles = reorderedStart != nullptr
+        && reorderedVia != nullptr && reorderedEnd != nullptr
+        && reorderedStartId == 4
+        && reorderedViaId == 8
+        && reorderedEndId == 0;
+    reorderWindow.close();
+
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
         && validatedFound(graph, mixedEconomyRequest, mixedEconomyResult)
         && !sameStableResult(mixedTimeResult, mixedEconomyResult)
@@ -528,7 +573,8 @@ int main(int argc, char *argv[])
         {"29_map_replaces_clicked_endpoint", mapReplacesSelectedStart && mapReplacesSelectedEnd},
         {"30_map_replaces_clicked_via", mapReplacesSelectedVia},
         {"31_active_route_point_visual", startSelectionIsVisible
-            && endSelectionIsVisible && viaSelectionIsVisible}
+            && endSelectionIsVisible && viaSelectionIsVisible},
+        {"32_drag_reassigns_route_point_roles", dragReassignsRoutePointRoles}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)
