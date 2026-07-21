@@ -1518,11 +1518,9 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
     connect(m_routePointList, &RoutePointListWidget::routePointOrderChanged,
             this, &MainWindow::handleRoutePointOrderChanged);
     connect(m_routePointList, &RoutePointListWidget::routePointDropRequested,
-            this, [this](const QString &uniqueId, int insertionIndex) {
+            this, [this](const QString &uniqueId, int destinationIndex) {
                 const int sourceIndex = routePointIndexForUniqueId(uniqueId);
                 if (sourceIndex < 0) return;
-                int destinationIndex = insertionIndex;
-                if (destinationIndex > sourceIndex) --destinationIndex;
                 destinationIndex = qBound(0, destinationIndex, m_routePoints.size() - 1);
                 QTimer::singleShot(0, this, [this, uniqueId, destinationIndex] {
                     moveRoutePoint(uniqueId, destinationIndex);

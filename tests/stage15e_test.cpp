@@ -496,7 +496,7 @@ int main(int argc, char *argv[])
             reorderList->itemWidget(reorderList->item(0)));
         if (startRow != nullptr) {
             QMetaObject::invokeMethod(reorderList, "routePointDropRequested", Qt::DirectConnection,
-                                      Q_ARG(QString, startRow->uniqueId()), Q_ARG(int, 3));
+                                      Q_ARG(QString, startRow->uniqueId()), Q_ARG(int, 2));
         }
     }
     application.processEvents();
