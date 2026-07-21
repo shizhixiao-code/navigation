@@ -32,12 +32,12 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     setObjectName(QStringLiteral("routePointRowWidget"));
     setFixedHeight(50);
 
-    auto *outerLayout = new QVBoxLayout(this);
+    m_outerLayout = new QVBoxLayout(this);
     // Lower the interactive controls slightly while preserving a clear gap
     // above the divider. The last row retains only this small, intentional
     // breathing space instead of a visually oversized blank footer.
-    outerLayout->setContentsMargins(8, 8, 8, 0);
-    outerLayout->setSpacing(0);
+    m_outerLayout->setContentsMargins(8, 3, 8, 0);
+    m_outerLayout->setSpacing(0);
 
     auto *rowLayout = new QHBoxLayout;
     rowLayout->setContentsMargins(0, 0, 0, 0);
@@ -92,8 +92,8 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     m_separator->setFrameShape(QFrame::HLine);
     m_separator->setFixedHeight(1);
 
-    outerLayout->addLayout(rowLayout, 1);
-    outerLayout->addWidget(m_separator);
+    m_outerLayout->addLayout(rowLayout, 1);
+    m_outerLayout->addWidget(m_separator);
 
     connect(m_stationInput, QOverload<int>::of(&QComboBox::activated), this, [this](const int index) {
         const int stationId = m_stationInput->itemData(index, Qt::UserRole).toInt();
@@ -172,16 +172,22 @@ void RoutePointRowWidget::applyRoleAppearance(const RoutePointRole role)
         text = QStringLiteral("起");
         style = QStringLiteral("background:#E8F0FE;color:#1A73E8;border-radius:7px;font-size:13px;font-weight:600;");
         m_stationInput->setObjectName(QStringLiteral("startComboBox"));
+        // Keep the fixed divider where it is and lift the first row away from it.
+        m_outerLayout->setContentsMargins(8, 3, 8, 0);
         break;
     case RoutePointRole::Via:
         text = QStringLiteral("经");
         style = QStringLiteral("background:#F3E8FF;color:#7E57C2;border-radius:7px;font-size:13px;font-weight:600;");
         m_stationInput->setObjectName(QStringLiteral("viaComboBox"));
+        // Subsequent locations sit slightly lower than the divider above them.
+        m_outerLayout->setContentsMargins(8, 7, 8, 0);
         break;
     case RoutePointRole::End:
         text = QStringLiteral("终");
         style = QStringLiteral("background:#FDECEA;color:#D93025;border-radius:7px;font-size:13px;font-weight:600;");
         m_stationInput->setObjectName(QStringLiteral("endComboBox"));
+        // The endpoint follows the same lower rhythm but retains a compact footer.
+        m_outerLayout->setContentsMargins(8, 7, 8, 0);
         break;
     }
     m_roleBadgeLabel->setText(text);

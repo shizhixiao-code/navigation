@@ -8,6 +8,7 @@ class QComboBox;
 class QFrame;
 class QLabel;
 class QToolButton;
+class QVBoxLayout;
 
 class RoutePointRowWidget final : public QWidget
 {
@@ -37,6 +38,7 @@ private:
 
     RoutePoint m_point;
     RoutePointRole m_role = RoutePointRole::Start;
+    QVBoxLayout *m_outerLayout = nullptr;
     QToolButton *m_dragHandleButton = nullptr;
     QLabel *m_roleBadgeLabel = nullptr;
     QComboBox *m_stationInput = nullptr;
