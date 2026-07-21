@@ -360,6 +360,7 @@ int main(int argc, char *argv[])
     }
     QFrame *compactCard = compactWindow.findChild<QFrame *>("routePointCard");
     QListWidget *compactList = compactWindow.findChild<QListWidget *>("routePointList");
+    QPushButton *compactClearButton = compactWindow.findChild<QPushButton *>("clearRouteButton");
     int compactExpectedHeight = 0;
     if (compactList != nullptr) {
         for (int index = 0; index < compactList->count(); ++index) {
@@ -372,9 +373,16 @@ int main(int argc, char *argv[])
         ? 999 : compactList->viewport()->height() - compactLastRect.bottom() - 1;
     const bool routePointHeightIsCompact = compactCard != nullptr && compactList != nullptr
         && compactList->count() == 6
-        && compactList->height() == compactExpectedHeight
-        && compactCard->height() == compactExpectedHeight + 2
-        && compactBottomGap >= 0 && compactBottomGap <= 2;
+        && compactList->height() == compactExpectedHeight + 6
+        && compactCard->height() == compactExpectedHeight + 8
+        && compactBottomGap >= 5 && compactBottomGap <= 7;
+    const bool clearEnabledForEmptyVias = compactClearButton != nullptr
+        && compactClearButton->isEnabled();
+    if (compactClearButton != nullptr) compactClearButton->click();
+    application.processEvents();
+    const bool clearRemovesAllVias = compactList != nullptr
+        && compactList->count() == 2
+        && compactWindow.findChildren<QComboBox *>("viaComboBox").isEmpty();
     compactWindow.close();
 
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
@@ -424,7 +432,8 @@ int main(int argc, char *argv[])
         {"24_transport_then_replan", transportThenReplan},
         {"25_map_interaction_then_plan", mapInteractionThenPlan},
         {"26_via_then_map_end_selection", viaThenMapEndSelection},
-        {"27_route_point_height_is_compact", routePointHeightIsCompact}
+        {"27_route_point_height_is_compact", routePointHeightIsCompact},
+        {"28_clear_removes_all_vias", clearEnabledForEmptyVias && clearRemovesAllVias}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)

@@ -55,6 +55,7 @@
 namespace {
 constexpr int kNavigationPanelWidth = 520;
 constexpr int kMapMinimumWidth = 620;
+constexpr int kRoutePointFooterPadding = 6;
 
 QLabel *makeLabel(const QString &text, const QString &name, QWidget *parent)
 {
@@ -336,6 +337,9 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
     for (int index = 0; index < m_routePointList->count(); ++index) {
         listHeight += m_routePointList->item(index)->sizeHint().height();
     }
+    // Keep one small, constant footer below the end point. Unlike the former
+    // per-row estimate, this never grows when more via points are added.
+    listHeight += kRoutePointFooterPadding;
     const int cardHeight = listHeight + 2; // one pixel for each card border
     // Use the actual item heights rather than an assumed 50 px. Even a small
     // per-row mismatch accumulates into a large blank footer as vias are added.
@@ -708,12 +712,12 @@ void MainWindow::updateSelectionInterface()
         if (m_addRoutePointButton != nullptr) m_addRoutePointButton->setEnabled(m_routePoints.size() < 6);
         if (m_swapRouteEndpointsButton != nullptr) m_swapRouteEndpointsButton->setEnabled(m_routePoints.size() >= 2);
         if (m_clearRouteButton != nullptr) {
-            bool hasSelection = m_hasCurrentRoute;
+            bool hasSelection = m_hasCurrentRoute || m_routePoints.size() > 2;
             for (const RoutePoint &point : m_routePoints) hasSelection = hasSelection || isValidStationId(point.stationId);
             m_clearRouteButton->setEnabled(hasSelection && !m_isPlanning);
         }
         if (m_clearAllButton != nullptr) {
-            bool hasSelection = m_hasCurrentRoute;
+            bool hasSelection = m_hasCurrentRoute || m_routePoints.size() > 2;
             for (const RoutePoint &point : m_routePoints) hasSelection = hasSelection || isValidStationId(point.stationId);
             m_clearAllButton->setEnabled(hasSelection);
         }
