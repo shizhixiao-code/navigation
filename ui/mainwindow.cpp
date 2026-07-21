@@ -1213,7 +1213,7 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         QLabel#routePointRoleBadge { min-width: 26px; min-height: 26px; }
         QComboBox#routePointStationInput, QComboBox#startComboBox,
         QComboBox#viaComboBox, QComboBox#endComboBox {
-            min-height: 38px; background: transparent; border: 0; color: #202124;
+            min-height: 36px; background: transparent; border: 0; color: #202124;
             font-size: 15px; padding: 0 3px; border-radius: 8px;
         }
         QComboBox#routePointStationInput:hover, QComboBox#startComboBox:hover,

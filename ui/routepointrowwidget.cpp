@@ -36,7 +36,7 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     // Lower the interactive controls slightly while preserving a clear gap
     // above the divider. The last row retains only this small, intentional
     // breathing space instead of a visually oversized blank footer.
-    outerLayout->setContentsMargins(8, 5, 8, 0);
+    outerLayout->setContentsMargins(8, 8, 8, 0);
     outerLayout->setSpacing(0);
 
     auto *rowLayout = new QHBoxLayout;
