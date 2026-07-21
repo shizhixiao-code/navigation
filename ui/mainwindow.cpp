@@ -332,10 +332,13 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
     m_isSynchronizingSelection = false;
 
     const int rowCount = m_routePoints.size();
-    const int listHeight = rowCount * 50;
+    int listHeight = 0;
+    for (int index = 0; index < m_routePointList->count(); ++index) {
+        listHeight += m_routePointList->item(index)->sizeHint().height();
+    }
     const int cardHeight = listHeight + 2; // one pixel for each card border
-    // Lock all three layout levels. A fixed list alone can still sit inside an
-    // expanding parent row, which produced a growing blank area under "终".
+    // Use the actual item heights rather than an assumed 50 px. Even a small
+    // per-row mismatch accumulates into a large blank footer as vias are added.
     m_routePointList->setFixedHeight(listHeight);
     if (m_routePointCard != nullptr) {
         m_routePointCard->setFixedHeight(cardHeight);

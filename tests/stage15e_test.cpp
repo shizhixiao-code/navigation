@@ -360,10 +360,21 @@ int main(int argc, char *argv[])
     }
     QFrame *compactCard = compactWindow.findChild<QFrame *>("routePointCard");
     QListWidget *compactList = compactWindow.findChild<QListWidget *>("routePointList");
+    int compactExpectedHeight = 0;
+    if (compactList != nullptr) {
+        for (int index = 0; index < compactList->count(); ++index) {
+            compactExpectedHeight += compactList->item(index)->sizeHint().height();
+        }
+    }
+    const QRect compactLastRect = compactList == nullptr || compactList->count() == 0
+        ? QRect() : compactList->visualItemRect(compactList->item(compactList->count() - 1));
+    const int compactBottomGap = compactList == nullptr
+        ? 999 : compactList->viewport()->height() - compactLastRect.bottom() - 1;
     const bool routePointHeightIsCompact = compactCard != nullptr && compactList != nullptr
         && compactList->count() == 6
-        && compactList->height() == 300
-        && compactCard->height() == 302;
+        && compactList->height() == compactExpectedHeight
+        && compactCard->height() == compactExpectedHeight + 2
+        && compactBottomGap >= 0 && compactBottomGap <= 2;
     compactWindow.close();
 
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
