@@ -3,18 +3,24 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QApplication>
+#include <QDrag>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QMimeData>
+#include <QPainter>
+#include <QPixmap>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
+constexpr auto kRoutePointMimeType = "application/x-transit-route-point";
+
 QString placeholderForRole(const RoutePointRole role)
 {
     switch (role) {
@@ -176,6 +182,7 @@ bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
             if (mouseEvent->button() == Qt::LeftButton) {
                 m_dragPressGlobalPosition = mouseEvent->globalPos();
+                m_dragPressPosition = mouseEvent->pos();
                 m_dragStarted = false;
                 m_dragHandleButton->setCursor(Qt::ClosedHandCursor);
                 emit rowActivated(m_point.uniqueId);
@@ -186,17 +193,15 @@ bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
                 && (mouseEvent->globalPos() - m_dragPressGlobalPosition)
                        .manhattanLength() >= QApplication::startDragDistance()) {
                 m_dragStarted = true;
+                startVisualDrag(m_dragPressPosition);
+                m_dragHandleButton->setCursor(Qt::OpenHandCursor);
+                m_dragStarted = false;
+                return true;
             }
             if (m_dragStarted) return true;
         } else if (event->type() == QEvent::MouseButtonRelease) {
-            auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            const bool completedDrag = m_dragStarted && mouseEvent->button() == Qt::LeftButton;
             m_dragHandleButton->setCursor(Qt::OpenHandCursor);
             m_dragStarted = false;
-            if (completedDrag) {
-                emit dragFinished(m_point.uniqueId, mouseEvent->globalPos());
-                return true;
-            }
         }
     }
     if ((watched == m_stationInput->lineEdit() || watched == m_roleBadgeLabel)
@@ -204,6 +209,34 @@ bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
         emit rowActivated(m_point.uniqueId);
     }
     return QWidget::eventFilter(watched, event);
+}
+
+void RoutePointRowWidget::startVisualDrag(const QPoint &hotSpot)
+{
+    constexpr int margin = 5;
+    QPixmap preview(size() + QSize(margin * 2, margin * 2));
+    preview.fill(Qt::transparent);
+    QPainter painter(&preview);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(32, 33, 36, 34));
+    painter.drawRoundedRect(QRectF(margin + 2, margin + 3, width(), height()), 10, 10);
+    painter.setBrush(Qt::white);
+    painter.drawRoundedRect(QRectF(margin, margin, width(), height()), 10, 10);
+    render(&painter, QPoint(margin, margin), QRegion(rect()), QWidget::DrawChildren);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor(QStringLiteral("#1A73E8")), 1.5));
+    painter.drawRoundedRect(QRectF(margin + 0.75, margin + 0.75,
+                                   width() - 1.5, height() - 1.5), 10, 10);
+    painter.end();
+
+    auto *mimeData = new QMimeData;
+    mimeData->setData(kRoutePointMimeType, m_point.uniqueId.toUtf8());
+    QDrag drag(this);
+    drag.setMimeData(mimeData);
+    drag.setPixmap(preview);
+    drag.setHotSpot(hotSpot + QPoint(margin, margin));
+    drag.exec(Qt::MoveAction);
 }
 
 void RoutePointRowWidget::applyRoleAppearance(const RoutePointRole role)

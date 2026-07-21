@@ -494,13 +494,9 @@ int main(int argc, char *argv[])
     if (reorderList != nullptr && reorderList->count() == 3) {
         auto *startRow = qobject_cast<RoutePointRowWidget *>(
             reorderList->itemWidget(reorderList->item(0)));
-        const QRect lastRect = reorderList->visualItemRect(reorderList->item(2));
-        const QPoint dropPosition = reorderList->viewport()->mapToGlobal(
-            QPoint(lastRect.center().x(), lastRect.bottom()));
         if (startRow != nullptr) {
-            QMetaObject::invokeMethod(startRow, "dragFinished", Qt::DirectConnection,
-                                      Q_ARG(QString, startRow->uniqueId()),
-                                      Q_ARG(QPoint, dropPosition));
+            QMetaObject::invokeMethod(reorderList, "routePointDropRequested", Qt::DirectConnection,
+                                      Q_ARG(QString, startRow->uniqueId()), Q_ARG(int, 3));
         }
     }
     application.processEvents();
@@ -519,6 +515,9 @@ int main(int argc, char *argv[])
         && reorderedStartId == 4
         && reorderedViaId == 8
         && reorderedEndId == 0;
+    const bool dragPreviewIsConfigured = reorderList != nullptr
+        && reorderList->acceptDrops()
+        && reorderList->dragDropMode() == QAbstractItemView::DropOnly;
     reorderWindow.close();
 
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
@@ -574,7 +573,8 @@ int main(int argc, char *argv[])
         {"30_map_replaces_clicked_via", mapReplacesSelectedVia},
         {"31_active_route_point_visual", startSelectionIsVisible
             && endSelectionIsVisible && viaSelectionIsVisible},
-        {"32_drag_reassigns_route_point_roles", dragReassignsRoutePointRoles}
+        {"32_drag_reassigns_route_point_roles", dragReassignsRoutePointRoles
+            && dragPreviewIsConfigured}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)

@@ -316,30 +316,6 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
 
         connect(row, &RoutePointRowWidget::rowActivated, this,
                 [this](const QString &uniqueId) { setActiveRoutePoint(uniqueId); });
-        connect(row, &RoutePointRowWidget::dragFinished, this,
-                [this](const QString &uniqueId, const QPoint &globalPosition) {
-                    if (m_routePointList == nullptr || m_routePointList->count() < 2) return;
-                    const QPoint viewportPosition = m_routePointList->viewport()->mapFromGlobal(
-                        globalPosition);
-                    QListWidgetItem *targetItem = m_routePointList->itemAt(viewportPosition);
-                    int insertionIndex = viewportPosition.y() < 0 ? 0 : m_routePointList->count();
-                    if (targetItem != nullptr) {
-                        const int targetRow = m_routePointList->row(targetItem);
-                        insertionIndex = targetRow;
-                        if (viewportPosition.y()
-                            > m_routePointList->visualItemRect(targetItem).center().y()) {
-                            ++insertionIndex;
-                        }
-                    }
-                    const int sourceIndex = routePointIndexForUniqueId(uniqueId);
-                    if (sourceIndex < 0) return;
-                    int destinationIndex = insertionIndex;
-                    if (destinationIndex > sourceIndex) --destinationIndex;
-                    destinationIndex = qBound(0, destinationIndex, m_routePoints.size() - 1);
-                    QTimer::singleShot(0, this, [this, uniqueId, destinationIndex] {
-                        moveRoutePoint(uniqueId, destinationIndex);
-                    });
-                });
         connect(row, &RoutePointRowWidget::stationSelected, this,
                 [this](const QString &uniqueId, const int stationId) {
                     // A combo box may still be processing its activated signal.
@@ -1541,6 +1517,17 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
             this, &MainWindow::swapRouteEndpoints);
     connect(m_routePointList, &RoutePointListWidget::routePointOrderChanged,
             this, &MainWindow::handleRoutePointOrderChanged);
+    connect(m_routePointList, &RoutePointListWidget::routePointDropRequested,
+            this, [this](const QString &uniqueId, int insertionIndex) {
+                const int sourceIndex = routePointIndexForUniqueId(uniqueId);
+                if (sourceIndex < 0) return;
+                int destinationIndex = insertionIndex;
+                if (destinationIndex > sourceIndex) --destinationIndex;
+                destinationIndex = qBound(0, destinationIndex, m_routePoints.size() - 1);
+                QTimer::singleShot(0, this, [this, uniqueId, destinationIndex] {
+                    moveRoutePoint(uniqueId, destinationIndex);
+                });
+            });
     connect(m_planRouteButton, &QPushButton::clicked, this, [this] {
         requestRoutePlan();
     });

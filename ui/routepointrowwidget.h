@@ -27,7 +27,6 @@ public:
 
 signals:
     void rowActivated(const QString &uniqueId);
-    void dragFinished(const QString &uniqueId, const QPoint &globalPosition);
     void stationSelected(const QString &uniqueId, int stationId);
     void invalidStationText(const QString &uniqueId, const QString &text);
     void deleteRequested(const QString &uniqueId);
@@ -38,6 +37,7 @@ protected:
 private:
     void applyRoleAppearance(RoutePointRole role);
     void commitTypedStation();
+    void startVisualDrag(const QPoint &hotSpot);
 
     RoutePoint m_point;
     RoutePointRole m_role = RoutePointRole::Start;
@@ -49,5 +49,6 @@ private:
     QToolButton *m_deleteButton = nullptr;
     QFrame *m_separator = nullptr;
     QPoint m_dragPressGlobalPosition;
+    QPoint m_dragPressPosition;
     bool m_dragStarted = false;
 };
