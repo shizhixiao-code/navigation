@@ -213,21 +213,30 @@ bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
 
 void RoutePointRowWidget::startVisualDrag(const QPoint &hotSpot)
 {
+    constexpr qreal previewScale = 0.88;
     constexpr int margin = 5;
-    QPixmap preview(size() + QSize(margin * 2, margin * 2));
+    const QSize previewContentSize(qMax(1, qRound(width() * previewScale)),
+                                   qMax(1, qRound(height() * previewScale)));
+    QPixmap rowSnapshot(size());
+    rowSnapshot.fill(Qt::transparent);
+    render(&rowSnapshot, QPoint(), QRegion(rect()), QWidget::DrawChildren);
+
+    QPixmap preview(previewContentSize + QSize(margin * 2, margin * 2));
     preview.fill(Qt::transparent);
     QPainter painter(&preview);
     painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    const QRectF previewRect(margin, margin,
+                             previewContentSize.width(), previewContentSize.height());
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(32, 33, 36, 34));
-    painter.drawRoundedRect(QRectF(margin + 2, margin + 3, width(), height()), 10, 10);
+    painter.drawRoundedRect(previewRect.translated(2, 3), 9, 9);
     painter.setBrush(Qt::white);
-    painter.drawRoundedRect(QRectF(margin, margin, width(), height()), 10, 10);
-    render(&painter, QPoint(margin, margin), QRegion(rect()), QWidget::DrawChildren);
+    painter.drawRoundedRect(previewRect, 9, 9);
+    painter.drawPixmap(previewRect.toRect(), rowSnapshot, rowSnapshot.rect());
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(QColor(QStringLiteral("#1A73E8")), 1.5));
-    painter.drawRoundedRect(QRectF(margin + 0.75, margin + 0.75,
-                                   width() - 1.5, height() - 1.5), 10, 10);
+    painter.drawRoundedRect(previewRect.adjusted(0.75, 0.75, -0.75, -0.75), 9, 9);
     painter.end();
 
     auto *mimeData = new QMimeData;
@@ -235,7 +244,8 @@ void RoutePointRowWidget::startVisualDrag(const QPoint &hotSpot)
     QDrag drag(this);
     drag.setMimeData(mimeData);
     drag.setPixmap(preview);
-    drag.setHotSpot(hotSpot + QPoint(margin, margin));
+    drag.setHotSpot(QPoint(margin + qRound(hotSpot.x() * previewScale),
+                           margin + qRound(hotSpot.y() * previewScale)));
     drag.exec(Qt::MoveAction);
 }
 

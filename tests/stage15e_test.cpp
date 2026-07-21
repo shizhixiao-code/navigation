@@ -355,6 +355,14 @@ int main(int argc, char *argv[])
     compactWindow.resize(1280, 760);
     compactWindow.show();
     application.processEvents();
+    bool initialRoutePointSelectionIsNeutral = true;
+    for (QComboBox *combo : compactWindow.findChildren<QComboBox *>()) {
+        if ((combo->objectName() == QLatin1String("startComboBox")
+             || combo->objectName() == QLatin1String("endComboBox"))
+            && combo->property("routePointActive").toBool()) {
+            initialRoutePointSelectionIsNeutral = false;
+        }
+    }
     QToolButton *compactAddButton = compactWindow.findChild<QToolButton *>("addRoutePointButton");
     for (int index = 0; index < 4 && compactAddButton != nullptr; ++index) {
         compactAddButton->click();
@@ -385,6 +393,14 @@ int main(int argc, char *argv[])
     const bool clearRemovesAllVias = compactList != nullptr
         && compactList->count() == 2
         && compactWindow.findChildren<QComboBox *>("viaComboBox").isEmpty();
+    bool clearedRoutePointSelectionIsNeutral = true;
+    for (QComboBox *combo : compactWindow.findChildren<QComboBox *>()) {
+        if ((combo->objectName() == QLatin1String("startComboBox")
+             || combo->objectName() == QLatin1String("endComboBox"))
+            && combo->property("routePointActive").toBool()) {
+            clearedRoutePointSelectionIsNeutral = false;
+        }
+    }
     compactWindow.close();
 
     // Regression: after both endpoints are already selected, clicking either
@@ -574,7 +590,9 @@ int main(int argc, char *argv[])
         {"31_active_route_point_visual", startSelectionIsVisible
             && endSelectionIsVisible && viaSelectionIsVisible},
         {"32_drag_reassigns_route_point_roles", dragReassignsRoutePointRoles
-            && dragPreviewIsConfigured}
+            && dragPreviewIsConfigured},
+        {"33_route_point_selection_starts_neutral", initialRoutePointSelectionIsNeutral
+            && clearedRoutePointSelectionIsNeutral}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)

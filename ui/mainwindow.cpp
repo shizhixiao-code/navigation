@@ -239,8 +239,10 @@ void MainWindow::initializeRoutePoints()
         RoutePoint{-1, QString(), QUuid::createUuid().toString(QUuid::WithoutBraces)},
         RoutePoint{-1, QString(), QUuid::createUuid().toString(QUuid::WithoutBraces)}
     };
-    m_activeRoutePointIndex = 0;
-    m_activeRoutePointUniqueId = m_routePoints.first().uniqueId;
+    // Keep the editor neutral on startup. A route point becomes active only
+    // after the user clicks an input row or starts selecting from the map.
+    m_activeRoutePointIndex = -1;
+    m_activeRoutePointUniqueId.clear();
 }
 
 QVector<RoutePointStationOption> MainWindow::routePointStationOptions() const
@@ -282,8 +284,10 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
     if (m_routePointList == nullptr) return;
 
     initializeRoutePoints();
-    if (routePointIndexForUniqueId(m_activeRoutePointUniqueId) < 0) {
-        setActiveRoutePoint(m_routePoints.first().uniqueId);
+    if (!m_activeRoutePointUniqueId.isEmpty()
+        && routePointIndexForUniqueId(m_activeRoutePointUniqueId) < 0) {
+        m_activeRoutePointIndex = -1;
+        m_activeRoutePointUniqueId.clear();
     }
 
     const QVector<RoutePointStationOption> options = routePointStationOptions();
@@ -312,7 +316,8 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
                            index < m_routePoints.size() - 1);
         item->setSizeHint(row->sizeHint());
         m_routePointList->setItemWidget(item, row);
-        row->setActive(point.uniqueId == m_activeRoutePointUniqueId);
+        row->setActive(!m_activeRoutePointUniqueId.isEmpty()
+                       && point.uniqueId == m_activeRoutePointUniqueId);
 
         connect(row, &RoutePointRowWidget::rowActivated, this,
                 [this](const QString &uniqueId) { setActiveRoutePoint(uniqueId); });
@@ -643,10 +648,9 @@ void MainWindow::clearAllSelections()
     m_activeRoutePointIndex = -1;
     m_activeRoutePointUniqueId.clear();
     initializeRoutePoints();
-    setActiveRoutePoint(m_routePoints.first().uniqueId);
     synchronizeEndpointStateFromRoutePoints();
     clearCurrentRouteResult();
-    rebuildRoutePointList(true);
+    rebuildRoutePointList(false);
     updateSelectionInterface();
     return;
 
