@@ -8,7 +8,9 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QComboBox>
+#include <QFrame>
 #include <QGraphicsItemGroup>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -345,6 +347,25 @@ int main(int argc, char *argv[])
         && sequenceEndCombo->currentData(Qt::UserRole).toInt() == 8;
     sequenceWindow.close();
 
+    // Regression: adding all four via points must grow the editor by rows only;
+    // the route-point parent may not absorb spare panel height below the end.
+    MainWindow compactWindow(graph);
+    compactWindow.resize(1280, 760);
+    compactWindow.show();
+    application.processEvents();
+    QToolButton *compactAddButton = compactWindow.findChild<QToolButton *>("addRoutePointButton");
+    for (int index = 0; index < 4 && compactAddButton != nullptr; ++index) {
+        compactAddButton->click();
+        application.processEvents();
+    }
+    QFrame *compactCard = compactWindow.findChild<QFrame *>("routePointCard");
+    QListWidget *compactList = compactWindow.findChild<QListWidget *>("routePointList");
+    const bool routePointHeightIsCompact = compactCard != nullptr && compactList != nullptr
+        && compactList->count() == 6
+        && compactList->height() == 300
+        && compactCard->height() == 302;
+    compactWindow.close();
+
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
         && validatedFound(graph, mixedEconomyRequest, mixedEconomyResult)
         && !sameStableResult(mixedTimeResult, mixedEconomyResult)
@@ -391,7 +412,8 @@ int main(int argc, char *argv[])
         {"23_optimize_then_replan", optimizeThenReplan},
         {"24_transport_then_replan", transportThenReplan},
         {"25_map_interaction_then_plan", mapInteractionThenPlan},
-        {"26_via_then_map_end_selection", viaThenMapEndSelection}
+        {"26_via_then_map_end_selection", viaThenMapEndSelection},
+        {"27_route_point_height_is_compact", routePointHeightIsCompact}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)

@@ -332,9 +332,16 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
     m_isSynchronizingSelection = false;
 
     const int rowCount = m_routePoints.size();
-    m_routePointList->setFixedHeight(rowCount * 50);
+    const int listHeight = rowCount * 50;
+    const int cardHeight = listHeight + 2; // one pixel for each card border
+    // Lock all three layout levels. A fixed list alone can still sit inside an
+    // expanding parent row, which produced a growing blank area under "终".
+    m_routePointList->setFixedHeight(listHeight);
     if (m_routePointCard != nullptr) {
-        m_routePointCard->setFixedHeight(rowCount * 50 + 2);
+        m_routePointCard->setFixedHeight(cardHeight);
+    }
+    if (m_routePointArea != nullptr) {
+        m_routePointArea->setFixedHeight(cardHeight);
     }
     if (m_addRoutePointButton != nullptr) {
         m_addRoutePointButton->setEnabled(rowCount < 6);
