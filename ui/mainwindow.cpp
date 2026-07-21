@@ -127,15 +127,7 @@ MainWindow::MainWindow(const Graph &graph, QWidget *parent)
         if (m_activeRoutePointUniqueId.isEmpty() && !m_routePoints.isEmpty()) {
             setActiveRoutePoint(m_routePoints.first().uniqueId);
         }
-        const int selectedIndex = routePointIndexForUniqueId(m_activeRoutePointUniqueId);
         setRoutePointStation(m_activeRoutePointUniqueId, stationId);
-
-        // Map picking follows the ordered journey: start, each via point, then
-        // end. Once the endpoint is active, further clicks simply replace it.
-        if (selectedIndex >= 0 && selectedIndex < m_routePoints.size() - 1) {
-            setActiveRoutePoint(m_routePoints.at(selectedIndex + 1).uniqueId);
-            rebuildRoutePointList(true);
-        }
     });
     mainLayout->addWidget(m_navigationPanel);
     mainLayout->addWidget(m_mapContainer, 1);
@@ -318,16 +310,24 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
                 [this](const QString &uniqueId) { setActiveRoutePoint(uniqueId); });
         connect(row, &RoutePointRowWidget::stationSelected, this,
                 [this](const QString &uniqueId, const int stationId) {
-                    setRoutePointStation(uniqueId, stationId);
+                    // A combo box may still be processing its activated signal.
+                    // Defer the rebuild so its row is never destroyed mid-event.
+                    QTimer::singleShot(0, this, [this, uniqueId, stationId] {
+                        setRoutePointStation(uniqueId, stationId);
+                    });
                 });
         connect(row, &RoutePointRowWidget::invalidStationText, this,
                 [this](const QString &uniqueId, const QString &) {
-                    setActiveRoutePoint(uniqueId);
-                    showSelectionFeedback(QStringLiteral("未找到该站点，请从列表中选择"), true);
-                    rebuildRoutePointList(true);
+                    QTimer::singleShot(0, this, [this, uniqueId] {
+                        setActiveRoutePoint(uniqueId);
+                        showSelectionFeedback(QStringLiteral("未找到该站点，请从列表中选择"), true);
+                        rebuildRoutePointList(true);
+                    });
                 });
         connect(row, &RoutePointRowWidget::deleteRequested, this,
-                [this](const QString &uniqueId) { removeRoutePoint(uniqueId); });
+                [this](const QString &uniqueId) {
+                    QTimer::singleShot(0, this, [this, uniqueId] { removeRoutePoint(uniqueId); });
+                });
     }
     m_isSynchronizingSelection = false;
 
@@ -394,9 +394,14 @@ void MainWindow::setRoutePointStation(const QString &uniqueId, const int station
     const bool changed = point.stationId != stationId;
     point.stationId = stationId;
     point.stationName = stationDisplayText(stationId);
-    setActiveRoutePoint(uniqueId);
+    const bool advanceToNextPoint = index < m_routePoints.size() - 1;
+    if (advanceToNextPoint) {
+        setActiveRoutePoint(m_routePoints.at(index + 1).uniqueId);
+    } else {
+        setActiveRoutePoint(uniqueId);
+    }
     synchronizeEndpointStateFromRoutePoints();
-    rebuildRoutePointList();
+    rebuildRoutePointList(advanceToNextPoint);
     updateSelectionInterface();
     if (changed) invalidateCurrentRouteResult();
 }

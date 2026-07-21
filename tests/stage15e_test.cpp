@@ -3,8 +3,10 @@
 #include "../data/networkdata.h"
 #include "../ui/mainwindow.h"
 #include "../ui/mapview.h"
+#include "../ui/transitmaprenderer.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QGraphicsItemGroup>
 #include <QMouseEvent>
@@ -110,6 +112,9 @@ void activateStation(QComboBox *comboBox, const int stationId)
 void activateStationByRole(MainWindow &window, const QString &roleObjectName, const int stationId)
 {
     activateStation(window.findChild<QComboBox *>(roleObjectName), stationId);
+    // Route point controls defer their rebuild until activated() returns.
+    // Let the queued UI update settle before the next scripted interaction.
+    QCoreApplication::processEvents();
 }
 
 QToolButton *toolButtonByText(MainWindow &window, const QString &text)
@@ -318,6 +323,28 @@ int main(int argc, char *argv[])
         && mapView->transform().m11() > scaleBefore
         && resultStack->currentWidget()->objectName() == QLatin1String("routeResultPage");
 
+    // Regression: selecting a via point and then selecting the end point on
+    // the map must not rebuild/destroy a combo box during its activated event.
+    MainWindow sequenceWindow(graph);
+    sequenceWindow.resize(1280, 760);
+    sequenceWindow.show();
+    application.processEvents();
+    QToolButton *addPointButton = sequenceWindow.findChild<QToolButton *>("addRoutePointButton");
+    if (addPointButton != nullptr) addPointButton->click();
+    application.processEvents();
+    activateStationByRole(sequenceWindow, QStringLiteral("viaComboBox"), 3);
+    application.processEvents();
+    TransitMapRenderer *sequenceRenderer = sequenceWindow.findChild<TransitMapRenderer *>();
+    if (sequenceRenderer != nullptr) {
+        QMetaObject::invokeMethod(sequenceRenderer, "stationClicked", Qt::DirectConnection,
+                                  Q_ARG(int, 8));
+    }
+    application.processEvents();
+    QComboBox *sequenceEndCombo = sequenceWindow.findChild<QComboBox *>("endComboBox");
+    const bool viaThenMapEndSelection = sequenceEndCombo != nullptr
+        && sequenceEndCombo->currentData(Qt::UserRole).toInt() == 8;
+    sequenceWindow.close();
+
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
         && validatedFound(graph, mixedEconomyRequest, mixedEconomyResult)
         && !sameStableResult(mixedTimeResult, mixedEconomyResult)
@@ -363,7 +390,8 @@ int main(int argc, char *argv[])
         {"22_clear_then_replan", clearThenReplan},
         {"23_optimize_then_replan", optimizeThenReplan},
         {"24_transport_then_replan", transportThenReplan},
-        {"25_map_interaction_then_plan", mapInteractionThenPlan}
+        {"25_map_interaction_then_plan", mapInteractionThenPlan},
+        {"26_via_then_map_end_selection", viaThenMapEndSelection}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)
