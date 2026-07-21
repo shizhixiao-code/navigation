@@ -20,6 +20,7 @@ public:
     void setStationOptions(const QVector<RoutePointStationOption> &options);
     void setRoutePoint(const RoutePoint &point, RoutePointRole role,
                        bool canDelete, bool showSeparator);
+    void setActive(bool active);
     void focusStationInput();
     QString uniqueId() const;
 

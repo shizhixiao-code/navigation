@@ -403,6 +403,10 @@ int main(int argc, char *argv[])
                                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(endpointStartCombo->lineEdit(), &selectStartEvent);
     }
+    const bool startSelectionIsVisible = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && endpointStartCombo->property("routePointActive").toBool()
+        && !endpointEndCombo->property("routePointActive").toBool();
     if (endpointRenderer != nullptr) {
         QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
                                   Q_ARG(int, 2));
@@ -422,6 +426,11 @@ int main(int argc, char *argv[])
                                    Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(endpointEndCombo->lineEdit(), &selectEndEvent);
     }
+    endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    const bool endSelectionIsVisible = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && !endpointStartCombo->property("routePointActive").toBool()
+        && endpointEndCombo->property("routePointActive").toBool();
     if (endpointRenderer != nullptr) {
         QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
                                   Q_ARG(int, 7));
@@ -443,6 +452,14 @@ int main(int argc, char *argv[])
                                    Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(endpointViaCombo->lineEdit(), &selectViaEvent);
     }
+    endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    const bool viaSelectionIsVisible = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && endpointViaCombo != nullptr
+        && !endpointStartCombo->property("routePointActive").toBool()
+        && !endpointEndCombo->property("routePointActive").toBool()
+        && endpointViaCombo->property("routePointActive").toBool();
     if (endpointRenderer != nullptr) {
         QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
                                   Q_ARG(int, 4));
@@ -509,7 +526,9 @@ int main(int argc, char *argv[])
         {"27_route_point_height_is_compact", routePointHeightIsCompact},
         {"28_clear_removes_all_vias", clearEnabledForEmptyVias && clearRemovesAllVias},
         {"29_map_replaces_clicked_endpoint", mapReplacesSelectedStart && mapReplacesSelectedEnd},
-        {"30_map_replaces_clicked_via", mapReplacesSelectedVia}
+        {"30_map_replaces_clicked_via", mapReplacesSelectedVia},
+        {"31_active_route_point_visual", startSelectionIsVisible
+            && endSelectionIsVisible && viaSelectionIsVisible}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)

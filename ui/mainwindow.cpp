@@ -269,6 +269,12 @@ void MainWindow::setActiveRoutePoint(const QString &uniqueId)
     if (index < 0) return;
     m_activeRoutePointUniqueId = uniqueId;
     m_activeRoutePointIndex = index;
+    if (m_routePointList == nullptr) return;
+    for (int rowIndex = 0; rowIndex < m_routePointList->count(); ++rowIndex) {
+        QListWidgetItem *item = m_routePointList->item(rowIndex);
+        auto *row = qobject_cast<RoutePointRowWidget *>(m_routePointList->itemWidget(item));
+        if (row != nullptr) row->setActive(row->uniqueId() == uniqueId);
+    }
 }
 
 void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
@@ -306,6 +312,7 @@ void MainWindow::rebuildRoutePointList(const bool focusActivePoint)
                            index < m_routePoints.size() - 1);
         item->setSizeHint(row->sizeHint());
         m_routePointList->setItemWidget(item, row);
+        row->setActive(point.uniqueId == m_activeRoutePointUniqueId);
 
         connect(row, &RoutePointRowWidget::rowActivated, this,
                 [this](const QString &uniqueId) { setActiveRoutePoint(uniqueId); });
@@ -1227,6 +1234,12 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         QComboBox#viaComboBox:hover, QComboBox#endComboBox:hover { background: #F8F9FA; }
         QComboBox#routePointStationInput:focus, QComboBox#startComboBox:focus,
         QComboBox#viaComboBox:focus, QComboBox#endComboBox:focus { background: #FFFFFF; }
+        QComboBox#routePointStationInput[routePointActive="true"],
+        QComboBox#startComboBox[routePointActive="true"],
+        QComboBox#viaComboBox[routePointActive="true"],
+        QComboBox#endComboBox[routePointActive="true"] {
+            background: #E8F0FE; border: 1px solid #AECBFA; padding: 0 3px;
+        }
         QComboBox#routePointStationInput QLineEdit,
         QComboBox#startComboBox QLineEdit, QComboBox#viaComboBox QLineEdit,
         QComboBox#endComboBox QLineEdit {

@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -149,6 +150,15 @@ void RoutePointRowWidget::focusStationInput()
 {
     m_stationInput->setFocus(Qt::OtherFocusReason);
     if (m_point.stationId < 0) m_stationInput->lineEdit()->setCursorPosition(0);
+}
+
+void RoutePointRowWidget::setActive(const bool active)
+{
+    if (m_stationInput->property("routePointActive").toBool() == active) return;
+    m_stationInput->setProperty("routePointActive", active);
+    m_stationInput->style()->unpolish(m_stationInput);
+    m_stationInput->style()->polish(m_stationInput);
+    m_stationInput->update();
 }
 
 QString RoutePointRowWidget::uniqueId() const
