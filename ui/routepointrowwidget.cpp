@@ -54,6 +54,8 @@ RoutePointRowWidget::RoutePointRowWidget(QWidget *parent)
     m_roleBadgeLabel->setObjectName(QStringLiteral("routePointRoleBadge"));
     m_roleBadgeLabel->setFixedSize(26, 26);
     m_roleBadgeLabel->setAlignment(Qt::AlignCenter);
+    m_roleBadgeLabel->setCursor(Qt::PointingHandCursor);
+    m_roleBadgeLabel->installEventFilter(this);
 
     m_stationInput = new QComboBox(this);
     m_stationInput->setObjectName(QStringLiteral("routePointStationInput"));
@@ -156,7 +158,7 @@ QString RoutePointRowWidget::uniqueId() const
 
 bool RoutePointRowWidget::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_stationInput->lineEdit()
+    if ((watched == m_stationInput->lineEdit() || watched == m_roleBadgeLabel)
         && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress)) {
         emit rowActivated(m_point.uniqueId);
     }

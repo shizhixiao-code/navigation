@@ -55,7 +55,7 @@
 namespace {
 constexpr int kNavigationPanelWidth = 520;
 constexpr int kMapMinimumWidth = 620;
-constexpr int kRoutePointFooterPadding = 6;
+constexpr int kRoutePointFooterPadding = 7;
 
 QLabel *makeLabel(const QString &text, const QString &name, QWidget *parent)
 {

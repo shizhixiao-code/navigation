@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QGraphicsItemGroup>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -373,9 +374,9 @@ int main(int argc, char *argv[])
         ? 999 : compactList->viewport()->height() - compactLastRect.bottom() - 1;
     const bool routePointHeightIsCompact = compactCard != nullptr && compactList != nullptr
         && compactList->count() == 6
-        && compactList->height() == compactExpectedHeight + 6
-        && compactCard->height() == compactExpectedHeight + 8
-        && compactBottomGap >= 5 && compactBottomGap <= 7;
+        && compactList->height() == compactExpectedHeight + 7
+        && compactCard->height() == compactExpectedHeight + 9
+        && compactBottomGap >= 6 && compactBottomGap <= 8;
     const bool clearEnabledForEmptyVias = compactClearButton != nullptr
         && compactClearButton->isEnabled();
     if (compactClearButton != nullptr) compactClearButton->click();
@@ -384,6 +385,79 @@ int main(int argc, char *argv[])
         && compactList->count() == 2
         && compactWindow.findChildren<QComboBox *>("viaComboBox").isEmpty();
     compactWindow.close();
+
+    // Regression: after both endpoints are already selected, clicking either
+    // endpoint input must choose which endpoint the next map click replaces.
+    MainWindow endpointWindow(graph);
+    endpointWindow.resize(1280, 760);
+    endpointWindow.show();
+    application.processEvents();
+    activateStationByRole(endpointWindow, QStringLiteral("startComboBox"), 0);
+    activateStationByRole(endpointWindow, QStringLiteral("endComboBox"), 8);
+    application.processEvents();
+    QComboBox *endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    QComboBox *endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    TransitMapRenderer *endpointRenderer = endpointWindow.findChild<TransitMapRenderer *>();
+    if (endpointStartCombo != nullptr && endpointStartCombo->lineEdit() != nullptr) {
+        QMouseEvent selectStartEvent(QEvent::MouseButtonPress, QPointF(4, 4),
+                                     Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(endpointStartCombo->lineEdit(), &selectStartEvent);
+    }
+    if (endpointRenderer != nullptr) {
+        QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
+                                  Q_ARG(int, 2));
+    }
+    application.processEvents();
+    endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    const bool mapReplacesSelectedStart = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && endpointStartCombo->currentData(Qt::UserRole).toInt() == 2
+        && endpointEndCombo->currentData(Qt::UserRole).toInt() == 8;
+
+    endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    endpointRenderer = endpointWindow.findChild<TransitMapRenderer *>();
+    if (endpointEndCombo != nullptr && endpointEndCombo->lineEdit() != nullptr) {
+        QMouseEvent selectEndEvent(QEvent::MouseButtonPress, QPointF(4, 4),
+                                   Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(endpointEndCombo->lineEdit(), &selectEndEvent);
+    }
+    if (endpointRenderer != nullptr) {
+        QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
+                                  Q_ARG(int, 7));
+    }
+    application.processEvents();
+    endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    const bool mapReplacesSelectedEnd = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && endpointStartCombo->currentData(Qt::UserRole).toInt() == 2
+        && endpointEndCombo->currentData(Qt::UserRole).toInt() == 7;
+    QToolButton *endpointAddButton = endpointWindow.findChild<QToolButton *>("addRoutePointButton");
+    if (endpointAddButton != nullptr) endpointAddButton->click();
+    application.processEvents();
+    QComboBox *endpointViaCombo = endpointWindow.findChild<QComboBox *>("viaComboBox");
+    endpointRenderer = endpointWindow.findChild<TransitMapRenderer *>();
+    if (endpointViaCombo != nullptr && endpointViaCombo->lineEdit() != nullptr) {
+        QMouseEvent selectViaEvent(QEvent::MouseButtonPress, QPointF(4, 4),
+                                   Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(endpointViaCombo->lineEdit(), &selectViaEvent);
+    }
+    if (endpointRenderer != nullptr) {
+        QMetaObject::invokeMethod(endpointRenderer, "stationClicked", Qt::DirectConnection,
+                                  Q_ARG(int, 4));
+    }
+    application.processEvents();
+    endpointStartCombo = endpointWindow.findChild<QComboBox *>("startComboBox");
+    endpointEndCombo = endpointWindow.findChild<QComboBox *>("endComboBox");
+    endpointViaCombo = endpointWindow.findChild<QComboBox *>("viaComboBox");
+    const bool mapReplacesSelectedVia = endpointStartCombo != nullptr
+        && endpointEndCombo != nullptr
+        && endpointViaCombo != nullptr
+        && endpointStartCombo->currentData(Qt::UserRole).toInt() == 2
+        && endpointViaCombo->currentData(Qt::UserRole).toInt() == 4
+        && endpointEndCombo->currentData(Qt::UserRole).toInt() == 7;
+    endpointWindow.close();
 
     const bool differenceCase = validatedFound(graph, mixedTimeRequest, mixedTimeResult)
         && validatedFound(graph, mixedEconomyRequest, mixedEconomyResult)
@@ -433,7 +507,9 @@ int main(int argc, char *argv[])
         {"25_map_interaction_then_plan", mapInteractionThenPlan},
         {"26_via_then_map_end_selection", viaThenMapEndSelection},
         {"27_route_point_height_is_compact", routePointHeightIsCompact},
-        {"28_clear_removes_all_vias", clearEnabledForEmptyVias && clearRemovesAllVias}
+        {"28_clear_removes_all_vias", clearEnabledForEmptyVias && clearRemovesAllVias},
+        {"29_map_replaces_clicked_endpoint", mapReplacesSelectedStart && mapReplacesSelectedEnd},
+        {"30_map_replaces_clicked_via", mapReplacesSelectedVia}
     };
 
     bool allPassed = differenceCase && !routeHighlightIsEmpty(mapView)
