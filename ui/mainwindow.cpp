@@ -1201,13 +1201,21 @@ QWidget *MainWindow::createNavigationPanel(QWidget *parent)
         QLabel#routePointRoleBadge { min-width: 26px; min-height: 26px; }
         QComboBox#routePointStationInput, QComboBox#startComboBox,
         QComboBox#viaComboBox, QComboBox#endComboBox {
-            min-height: 40px; background: transparent; border: 0; color: #202124;
+            min-height: 38px; background: transparent; border: 0; color: #202124;
             font-size: 15px; padding: 0 3px; border-radius: 8px;
         }
         QComboBox#routePointStationInput:hover, QComboBox#startComboBox:hover,
         QComboBox#viaComboBox:hover, QComboBox#endComboBox:hover { background: #F8F9FA; }
         QComboBox#routePointStationInput:focus, QComboBox#startComboBox:focus,
         QComboBox#viaComboBox:focus, QComboBox#endComboBox:focus { background: #FFFFFF; }
+        QComboBox#routePointStationInput QLineEdit,
+        QComboBox#startComboBox QLineEdit, QComboBox#viaComboBox QLineEdit,
+        QComboBox#endComboBox QLineEdit {
+            background: transparent; border: 0; padding: 0; selection-background-color: #D2E3FC;
+        }
+        QComboBox#routePointStationInput QLineEdit:focus,
+        QComboBox#startComboBox QLineEdit:focus, QComboBox#viaComboBox QLineEdit:focus,
+        QComboBox#endComboBox QLineEdit:focus { background: transparent; border: 0; }
         QToolButton#routePointSearchButton, QToolButton#routePointDeleteButton {
             border: 0; border-radius: 14px; background: transparent; color: #5F6368; font-size: 20px;
         }
